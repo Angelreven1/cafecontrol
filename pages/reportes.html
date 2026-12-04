@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CaféControl - Reportes de Ventas</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+  <script>
+    if (JSON.parse(localStorage.getItem("cafecontrol_user") || "null")?.rol !== "Administrador") {
+      document.documentElement.classList.add("rol-cajero");
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background-color: #0d0e12; color: #f3f4f6; display: flex; min-height: 100vh; }
+
+    /* Barra lateral */
+    .sidebar {
+      width: 220px;
+      background-color: #14151a;
+      border-right: 1px solid #1f222c;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 22px 14px;
+    }
+    .sidebar-brand { text-align: center; margin-bottom: 28px; }
+    .sidebar-brand .emojis { font-size: 2rem; letter-spacing: 4px; }
+    .sidebar-brand h2 { font-size: 1.35rem; font-weight: 800; color: #f3f4f6; margin-top: 4px; }
+    .sidebar-brand h2 span { color: #dc2626; }
+    .nav-links { display: flex; flex-direction: column; gap: 8px; }
+    .nav-links a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 14px;
+      border-radius: 8px;
+      color: #9ca3af;
+      text-decoration: none;
+      font-size: 0.95rem;
+      font-weight: 500;
+      transition: background 0.2s, color 0.2s;
+    }
+    .nav-links a:hover { background-color: #1d2029; color: #ffffff; }
+    .nav-links a.active { background-color: #c9302c; color: #ffffff; font-weight: 600; }
+    .logout-link {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      color: #9ca3af;
+      text-decoration: none;
+      font-size: 0.92rem;
+    }
+    .logout-link:hover { color: #ffffff; }
+
+    /* Contenido principal */
+    .main-content { flex: 1; padding: 28px 36px; }
+    .page-header { font-size: 1.5rem; font-weight: 700; margin-bottom: 24px; display: flex; align-items: center; gap: 10px; }
+
+    /* Barra de filtros */
+    .filter-bar { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+    .filter-bar label { color: #d1d5db; font-size: 0.95rem; }
+    .filter-bar select {
+      background-color: #181a22;
+      color: #f3f4f6;
+      border: 1px solid #2a2e3b;
+      border-radius: 8px;
+      padding: 10px 16px;
+      min-width: 210px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .btn-primary {
+      background-color: #c9302c;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 20px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary:hover { background-color: #b02622; }
+
+    /* Tarjetas de reporte */
+    .reports-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+    .card-panel {
+      background-color: #14151a;
+      border: 1px solid #222530;
+      border-radius: 14px;
+      padding: 24px;
+    }
+    .card-panel h3 { font-size: 1.15rem; font-weight: 700; margin-bottom: 20px; color: #f3f4f6; }
+
+    /* Gráfica de barras */
+    .chart-wrapper { display: flex; gap: 16px; height: 230px; align-items: flex-end; padding-top: 12px; }
+    .y-axis {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 195px;
+      color: #6b7280;
+      font-size: 0.8rem;
+      text-align: right;
+      padding-bottom: 24px;
+    }
+    .bars-area {
+      flex: 1;
+      display: flex;
+      justify-content: space-around;
+      align-items: flex-end;
+      height: 195px;
+      border-bottom: 1px solid #252834;
+      padding-bottom: 24px;
+      position: relative;
+    }
+    .bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+      width: 36px;
+      position: relative;
+    }
+    .bar-amount {
+      font-size: 0.72rem;
+      color: #9ca3af;
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+    .bar-fill {
+      width: 24px;
+      height: 4%;
+      min-height: 4px;
+      background: linear-gradient(180deg, #dc2626 0%, #881313 100%);
+      border-radius: 6px 6px 0 0;
+      transition: height 0.35s ease;
+    }
+    .bar-day {
+      position: absolute;
+      bottom: -24px;
+      font-size: 0.8rem;
+      color: #9ca3af;
+    }
+
+    /* Resumen */
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 15px 0;
+      border-bottom: 1px solid #222530;
+      font-size: 0.98rem;
+    }
+    .summary-row span:first-child { color: #d1d5db; }
+    .summary-row strong { font-size: 1.08rem; color: #ffffff; }
+    .btn-export {
+      width: 100%;
+      margin-top: 22px;
+      padding: 12px;
+      background-color: #1c1f28;
+      border: 1px solid #2c303d;
+      border-radius: 8px;
+      color: #e5e7eb;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-export:hover { background-color: #252935; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div>
+      <div class="sidebar-brand">
+        <div class="emojis">🌭🍟🥤</div>
+        <h2>Café<span>Control</span></h2>
+      </div>
+      <nav class="nav-links">
+        <a href="dashboard.html">🏠 Inicio</a>
+        <a href="ventas.html">🛒 Ventas</a>
+        <a href="inventario.html">📦 Inventario</a>
+        <a href="reportes.html" class="active">📊 Reportes</a>
+        <a href="configuration.html">⚙️ Configuración</a>
+      </nav>
+    </div>
+    <a href="../index.html" id="logoutBtn" class="logout-link">🚪 Cerrar Sesión</a>
+  </aside>
+
+  <main class="main-content">
+    <h1 class="page-header">📊 Reportes de Ventas</h1>
+
+    <div class="filter-bar">
+      <label for="reportPeriod">Periodo:</label>
+      <select id="reportPeriod">
+        <option value="hoy">Hoy</option>
+        <option value="semana" selected>Última semana</option>
+        <option value="mes">Último mes</option>
+      </select>
+      <button type="button" id="btnGenerarReporte" class="btn-primary">Generar Reporte</button>
+    </div>
+
+    <div class="reports-grid">
+      <section class="card-panel">
+        <h3>Ventas por Día</h3>
+        <div class="chart-wrapper">
+          <div class="y-axis">
+            <span id="yMax">$300</span>
+            <span id="yMid">$200</span>
+            <span id="yLow">$100</span>
+            <span>$0</span>
+          </div>
+          <div id="salesChart" class="bars-area">
+            <div class="bar-col">
+              <span class="bar-amount" id="val-1">$0</span>
+              <div class="bar-fill" id="bar-1"></div>
+              <span class="bar-day">Lun</span>
+            </div>
+            <div class="bar-col">
+              <span class="bar-amount" id="val-2">$0</span>
+              <div class="bar-fill" id="bar-2"></div>
+              <span class="bar-day">Mar</span>
+            </div>
+            <div class="bar-col">
+              <span class="bar-amount" id="val-3">$0</span>
+              <div class="bar-fill" id="bar-3"></div>
+              <span class="bar-day">Mié</span>
+            </div>
+            <div class="bar-col">
+              <span class="bar-amount" id="val-4">$0</span>
+              <div class="bar-fill" id="bar-4"></div>
+              <span class="bar-day">Jue</span>
+            </div>
+            <div class="bar-col">
+              <span class="bar-amount" id="val-5">$0</span>
+              <div class="bar-fill" id="bar-5"></div>
+              <span class="bar-day">Vie</span>
+            </div>
+            <div class="bar-col">
+              <span class="bar-amount" id="val-6">$0</span>
+              <div class="bar-fill" id="bar-6"></div>
+              <span class="bar-day">Sáb</span>
+            </div>
+            <div class="bar-col">
+              <span class="bar-amount" id="val-0">$0</span>
+              <div class="bar-fill" id="bar-0"></div>
+              <span class="bar-day">Dom</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card-panel">
+        <h3>Resumen</h3>
+        <div class="summary-row">
+          <span>Total de Ventas:</span>
+          <strong id="statTotalVentas">$0.00</strong>
+        </div>
+        <div class="summary-row">
+          <span>Productos Vendidos:</span>
+          <strong id="statProductosVendidos">0</strong>
+        </div>
+        <div class="summary-row">
+          <span>Venta Promedio:</span>
+          <strong id="statVentaPromedio">$0.00</strong>
+        </div>
+        <button type="button" id="btnExportarPDF" class="btn-export">📥 Exportar PDF</button>
+      </section>
+    </div>
+  </main>
+
+  <script src="../js/app.js"></script>
+</body>
+</html>

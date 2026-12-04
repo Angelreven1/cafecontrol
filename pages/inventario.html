@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CaféControl - Inventario</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background-color: #0d0e12; color: #f3f4f6; display: flex; min-height: 100vh; }
+
+    /* Barra lateral */
+    .sidebar {
+      width: 220px;
+      background-color: #14151a;
+      border-right: 1px solid #1f222c;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 22px 14px;
+    }
+    .sidebar-brand { text-align: center; margin-bottom: 28px; }
+    .sidebar-brand .emojis { font-size: 2rem; letter-spacing: 4px; }
+    .sidebar-brand h2 { font-size: 1.35rem; font-weight: 800; color: #f3f4f6; margin-top: 4px; }
+    .sidebar-brand h2 span { color: #dc2626; }
+    .nav-links { display: flex; flex-direction: column; gap: 8px; }
+    .nav-links a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 14px;
+      border-radius: 8px;
+      color: #9ca3af;
+      text-decoration: none;
+      font-size: 0.95rem;
+      font-weight: 500;
+      transition: background 0.2s, color 0.2s;
+    }
+    .nav-links a:hover { background-color: #1d2029; color: #ffffff; }
+    .nav-links a.active { background-color: #c9302c; color: #ffffff; font-weight: 600; }
+    .logout-link {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      color: #9ca3af;
+      text-decoration: none;
+      font-size: 0.92rem;
+    }
+    .logout-link:hover { color: #ffffff; }
+
+    /* Contenido principal */
+    .main-content { flex: 1; padding: 28px 36px; }
+    .page-header {
+      font-size: 1.5rem;
+      font-weight: 700;
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid #1f222c;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Distribución de paneles */
+    .inventory-grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .inventory-grid { grid-template-columns: 1fr; }
+    }
+
+    .card-panel {
+      background-color: #14151a;
+      border: 1px solid #222530;
+      border-radius: 14px;
+      padding: 24px;
+    }
+    .card-panel h3 {
+      font-size: 1.12rem;
+      margin-bottom: 18px;
+      color: #f3f4f6;
+    }
+
+    /* Tabla */
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      text-align: left;
+      padding: 13px 12px;
+      border-bottom: 1px solid #222530;
+      font-size: 0.94rem;
+    }
+    th {
+      color: #9ca3af;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+
+    /* Formulario de movimientos */
+    .form-group { margin-bottom: 16px; }
+    .form-group label {
+      display: block;
+      color: #9ca3af;
+      font-size: 0.9rem;
+      margin-bottom: 6px;
+    }
+    .form-group input,
+    .form-group select {
+      width: 100%;
+      background-color: #232631;
+      border: 1px solid #303443;
+      border-radius: 8px;
+      padding: 11px 14px;
+      color: #f3f4f6;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .form-group input:focus,
+    .form-group select:focus { border-color: #c9302c; }
+
+    .btn-submit {
+      width: 100%;
+      background-color: #c9302c;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 20px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 4px;
+      transition: background 0.2s;
+    }
+    .btn-submit:hover { background-color: #b02622; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div>
+      <div class="sidebar-brand">
+        <div class="emojis">🌭🍟🥤</div>
+        <h2>Café<span>Control</span></h2>
+      </div>
+      <nav class="nav-links">
+        <a href="dashboard.html">🏠 Inicio</a>
+        <a href="ventas.html">🛒 Ventas</a>
+        <a href="inventario.html" class="active">📦 Inventario</a>
+        <a href="reportes.html">📊 Reportes</a>
+        <a href="configuration.html">⚙️ Configuración</a>
+      </nav>
+    </div>
+    <a href="../index.html" id="logoutBtn" class="logout-link">🚪 Cerrar Sesión</a>
+  </aside>
+
+  <main class="main-content">
+    <h1 class="page-header">📦 Inventario</h1>
+
+    <div class="inventory-grid">
+      <!-- Tabla de materias primas -->
+      <div class="card-panel">
+        <table>
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Cantidad</th>
+              <th>Stock Mínimo</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="inventoryTableBody">
+            <tr>
+              <td colspan="4" style="text-align: center; color: #9ca3af; padding: 24px;">
+                Cargando materias primas...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Formulario de entradas y salidas -->
+      <div class="card-panel">
+        <h3>Registrar Movimiento</h3>
+        <form id="movementForm">
+          <div class="form-group">
+            <label for="movementType">Tipo de movimiento:</label>
+            <select id="movementType">
+              <option value="Entrada">Entrada (Compra / Reposición)</option>
+              <option value="Salida">Salida (Merma / Consumo)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="movementProduct">Materia prima:</label>
+            <select id="movementProduct">
+              <option value="">Cargando insumos...</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="movementQty">Cantidad:</label>
+            <input type="number" id="movementQty" step="0.01" min="0.01" placeholder="Ej. 10" required />
+          </div>
+
+          <div class="form-group">
+            <label for="movementReason">Motivo:</label>
+            <input type="text" id="movementReason" placeholder="Ej. Compra a proveedor" required />
+          </div>
+
+          <button type="submit" class="btn-submit">Registrar Movimiento</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <script src="../js/app.js"></script>
+</body>
+</html>

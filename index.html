@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CaféControl - Iniciar Sesión</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body class="login-page">
+  <main class="login-container">
+    <div class="login-header">
+      <div class="brand-emojis" aria-hidden="true">
+        <span>🌭</span>
+        <span>🍟</span>
+        <span>🥤</span>
+      </div>
+      <h1 class="brand-title">Café<span>Control</span></h1>
+      <p class="brand-subtitle">Hot Dogs • Papas • Refrescos</p>
+    </div>
+
+    <div class="login-card">
+      <form id="loginForm">
+        <div class="input-group">
+          <span class="input-icon">👤</span>
+          <input
+            type="text"
+            id="username"
+            name="username"
+            placeholder="Usuario"
+            autocomplete="username"
+            required
+          />
+        </div>
+
+        <div class="input-group">
+          <span class="input-icon">🔒</span>
+          <input
+            type="password"
+            id="password"
+            name="password"
+            placeholder="Contraseña"
+            autocomplete="current-password"
+            required
+          />
+        </div>
+
+        <button type="submit" class="btn-login">Iniciar Sesión ›</button>
+      </form>
+
+      <a
+        href="#"
+        class="forgot-link"
+        onclick="alert('Solicita el restablecimiento de clave al Administrador.'); return false;"
+      >
+        ¿Olvidaste tu contraseña?
+      </a>
+    </div>
+  </main>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

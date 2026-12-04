@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CaféControl - Inicio</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+  <script>
+    if (JSON.parse(localStorage.getItem("cafecontrol_user") || "null")?.rol !== "Administrador") {
+      document.documentElement.classList.add("rol-cajero");
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background-color: #0d0e12; color: #f3f4f6; display: flex; min-height: 100vh; }
+
+    /* Barra lateral */
+    .sidebar {
+      width: 220px;
+      background-color: #14151a;
+      border-right: 1px solid #1f222c;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 22px 14px;
+    }
+    .sidebar-brand { text-align: center; margin-bottom: 28px; }
+    .sidebar-brand .emojis { font-size: 2rem; letter-spacing: 4px; }
+    .sidebar-brand h2 { font-size: 1.35rem; font-weight: 800; color: #f3f4f6; margin-top: 4px; }
+    .sidebar-brand h2 span { color: #dc2626; }
+    .nav-links { display: flex; flex-direction: column; gap: 8px; }
+    .nav-links a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 14px;
+      border-radius: 8px;
+      color: #9ca3af;
+      text-decoration: none;
+      font-size: 0.95rem;
+      font-weight: 500;
+      transition: background 0.2s, color 0.2s;
+    }
+    .nav-links a:hover { background-color: #1d2029; color: #ffffff; }
+    .nav-links a.active { background-color: #c9302c; color: #ffffff; font-weight: 600; }
+    .logout-link {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      color: #9ca3af;
+      text-decoration: none;
+      font-size: 0.92rem;
+    }
+    .logout-link:hover { color: #ffffff; }
+
+    /* Contenido principal */
+    .main-content {
+      flex: 1;
+      padding: 36px 44px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .welcome-header { margin-bottom: 32px; }
+    .welcome-header h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      color: #f3f4f6;
+      margin-bottom: 6px;
+    }
+    .welcome-header p {
+      color: #9ca3af;
+      font-size: 0.98rem;
+    }
+
+    /* Distribución: botones más largos a la izquierda e imagen integrada a la derecha */
+    .dashboard-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 36px;
+      flex-wrap: wrap;
+    }
+
+    .quick-cards {
+      display: flex;
+      gap: 22px;
+      flex-wrap: wrap;
+      flex: 1;
+    }
+
+    .action-card {
+      width: 235px;
+      height: 225px;
+      border-radius: 16px;
+      text-decoration: none;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      text-align: center;
+      padding: 22px;
+      font-weight: 700;
+      font-size: 1.12rem;
+      line-height: 1.35;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .action-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 14px 28px rgba(0, 0, 0, 0.5);
+    }
+    .action-card .card-icon { font-size: 2.35rem; }
+
+    .card-ventas { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+    .card-inventario { background: linear-gradient(135deg, #fbbf24, #d97706); }
+    .card-reportes { background: linear-gradient(135deg, #a855f7, #6d28d9); }
+
+    /* Fusión del fondo oscuro de la imagen con #0d0e12 */
+    .hero-illustration {
+      flex: 0 0 340px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .hero-illustration img {
+      width: 100%;
+      max-width: 330px;
+      height: auto;
+      mix-blend-mode: lighten;
+      filter: brightness(0.86) contrast(1.18);
+      -webkit-mask-image: radial-gradient(ellipse at center, #000 68%, transparent 96%);
+      mask-image: radial-gradient(ellipse at center, #000 68%, transparent 96%);
+    }
+
+    @media (max-width: 1100px) {
+      .dashboard-hero { justify-content: flex-start; }
+      .hero-illustration { flex: 1 1 100%; justify-content: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div>
+      <div class="sidebar-brand">
+        <div class="emojis">🌭🍟🥤</div>
+        <h2>Café<span>Control</span></h2>
+      </div>
+      <nav class="nav-links">
+        <a href="dashboard.html" class="active">🏠 Inicio</a>
+        <a href="ventas.html">🛒 Ventas</a>
+        <a href="inventario.html">📦 Inventario</a>
+        <a href="reportes.html">📊 Reportes</a>
+        <a href="configuration.html">⚙️ Configuración</a>
+      </nav>
+    </div>
+    <a href="../index.html" id="logoutBtn" class="logout-link">🚪 Cerrar Sesión</a>
+  </aside>
+
+  <main class="main-content">
+    <div class="welcome-header">
+      <h1 id="welcomeTitle">¡Bienvenido!</h1>
+      <p>Selecciona una opción para continuar</p>
+    </div>
+
+    <div class="dashboard-hero">
+      <div class="quick-cards">
+        <a href="ventas.html" class="action-card card-ventas">
+          <span class="card-icon">🛒</span>
+          <span>Registrar<br />Venta</span>
+        </a>
+
+        <a href="inventario.html" class="action-card card-inventario">
+          <span class="card-icon">📦</span>
+          <span>Consultar<br />Inventario</span>
+        </a>
+
+        <a href="reportes.html" class="action-card card-reportes">
+          <span class="card-icon">📊</span>
+          <span>Ver<br />Reportes</span>
+        </a>
+      </div>
+
+      <div class="hero-illustration">
+        <img src="../img/combo-inicio.jpg" alt="Hot dog, papas fritas y refresco" />
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const user = JSON.parse(localStorage.getItem("cafecontrol_user") || "null");
+    if (user && user.nombre) {
+      document.getElementById("welcomeTitle").textContent = `¡Bienvenido, ${user.nombre}!`;
+    }
+  </script>
+  <script src="../js/app.js"></script>
+</body>
+</html>

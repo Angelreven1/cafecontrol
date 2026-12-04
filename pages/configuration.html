@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CaféControl - Configuración</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background-color: #0d0e12; color: #f3f4f6; display: flex; min-height: 100vh; }
+
+    /* Barra lateral */
+    .sidebar {
+      width: 220px;
+      background-color: #14151a;
+      border-right: 1px solid #1f222c;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 22px 14px;
+    }
+    .sidebar-brand { text-align: center; margin-bottom: 28px; }
+    .sidebar-brand .emojis { font-size: 2rem; letter-spacing: 4px; }
+    .sidebar-brand h2 { font-size: 1.35rem; font-weight: 800; color: #f3f4f6; margin-top: 4px; }
+    .sidebar-brand h2 span { color: #dc2626; }
+    .nav-links { display: flex; flex-direction: column; gap: 8px; }
+    .nav-links a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 14px;
+      border-radius: 8px;
+      color: #9ca3af;
+      text-decoration: none;
+      font-size: 0.95rem;
+      font-weight: 500;
+      transition: background 0.2s, color 0.2s;
+    }
+    .nav-links a:hover { background-color: #1d2029; color: #ffffff; }
+    .nav-links a.active { background-color: #c9302c; color: #ffffff; font-weight: 600; }
+    .logout-link {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      color: #9ca3af;
+      text-decoration: none;
+      font-size: 0.92rem;
+    }
+    .logout-link:hover { color: #ffffff; }
+
+    /* Contenido principal */
+    .main-content { flex: 1; padding: 28px 36px; }
+    .page-header {
+      font-size: 1.5rem;
+      font-weight: 700;
+      padding-bottom: 18px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid #1f222c;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Pestañas superiores */
+    .tabs-bar { display: flex; gap: 10px; margin-bottom: 22px; }
+    .tab-btn {
+      background-color: #1b1e28;
+      color: #d1d5db;
+      border: 1px solid #282c3a;
+      border-radius: 8px;
+      padding: 10px 20px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .tab-btn:hover { background-color: #252936; }
+    .tab-btn.active { background-color: #c9302c; border-color: #c9302c; color: #ffffff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Tarjetas y formularios */
+    .config-grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 24px; align-items: start; }
+    .two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .card-panel {
+      background-color: #14151a;
+      border: 1px solid #222530;
+      border-radius: 14px;
+      padding: 24px;
+      max-width: 680px;
+    }
+    .card-panel.full { max-width: 100%; }
+    .card-panel h3 { font-size: 1.12rem; margin-bottom: 18px; color: #f3f4f6; }
+
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; color: #9ca3af; font-size: 0.9rem; margin-bottom: 6px; }
+    .form-group input,
+    .form-group select {
+      width: 100%;
+      background-color: #232631;
+      border: 1px solid #303443;
+      border-radius: 8px;
+      padding: 11px 14px;
+      color: #f3f4f6;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .form-group input:focus,
+    .form-group select:focus { border-color: #c9302c; }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      color: #d1d5db;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .checkbox-row input { width: 17px; height: 17px; accent-color: #c9302c; }
+
+    .btn-save {
+      background-color: #c9302c;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 22px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+    .btn-save:hover { background-color: #b02622; }
+
+    /* Tabla de usuarios */
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid #222530; font-size: 0.92rem; }
+    th { color: #9ca3af; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    .badge-role {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background-color: #1f2430;
+      color: #e5e7eb;
+    }
+    .badge-role.admin { background-color: rgba(201, 48, 44, 0.2); color: #f87171; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div>
+      <div class="sidebar-brand">
+        <div class="emojis">🌭🍟🥤</div>
+        <h2>Café<span>Control</span></h2>
+      </div>
+      <nav class="nav-links">
+        <a href="dashboard.html">🏠 Inicio</a>
+        <a href="ventas.html">🛒 Ventas</a>
+        <a href="inventario.html">📦 Inventario</a>
+        <a href="reportes.html">📊 Reportes</a>
+        <a href="configuration.html" class="active">⚙️ Configuración</a>
+      </nav>
+    </div>
+    <a href="../index.html" id="logoutBtn" class="logout-link">🚪 Cerrar Sesión</a>
+  </aside>
+
+  <main class="main-content">
+    <h1 class="page-header">⚙️ Configuración</h1>
+
+    <div class="tabs-bar">
+      <button type="button" class="tab-btn active" data-tab="tab-productos">Productos</button>
+      <button type="button" class="tab-btn" data-tab="tab-usuarios">Usuarios</button>
+      <button type="button" class="tab-btn" data-tab="tab-preferencias">Preferencias</button>
+    </div>
+
+    <!-- PESTAÑA 1: PRODUCTOS -->
+    <section id="tab-productos" class="tab-panel active">
+      <div class="card-panel">
+        <form id="configForm">
+          <div class="form-group">
+            <label for="configProduct">Producto:</label>
+            <select id="configProduct"></select>
+          </div>
+
+          <div class="form-group">
+            <label for="configPrice">Precio ($ MXN):</label>
+            <input type="number" id="configPrice" step="0.01" min="1" required />
+          </div>
+
+          <div class="form-group">
+            <label for="configMinStock">Alerta de disponibilidad mínima:</label>
+            <input type="number" id="configMinStock" min="1" value="10" required />
+          </div>
+
+          <button type="submit" class="btn-save">Guardar Cambios</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 2: USUARIOS -->
+    <section id="tab-usuarios" class="tab-panel">
+      <div class="config-grid">
+        <div class="card-panel full">
+          <h3>Agregar Nuevo Usuario</h3>
+          <form id="newUserForm">
+            <div class="form-group">
+              <label for="newUserName">Nombre completo:</label>
+              <input type="text" id="newUserName" placeholder="Ej. Carlos Mendoza" required />
+            </div>
+            <div class="form-group">
+              <label for="newUserUsername">Usuario de acceso:</label>
+              <input type="text" id="newUserUsername" placeholder="Ej. cajero2" required />
+            </div>
+            <div class="form-group">
+              <label for="newUserPassword">Contraseña:</label>
+              <input type="password" id="newUserPassword" placeholder="••••••" required />
+            </div>
+            <div class="form-group">
+              <label for="newUserRole">Rol y permisos:</label>
+              <select id="newUserRole">
+                <option value="Cajero">Cajero (Solo Inicio, Ventas y Reportes)</option>
+                <option value="Administrador">Administrador (Acceso Total)</option>
+              </select>
+            </div>
+            <button type="submit" class="btn-save">Crear Usuario</button>
+          </form>
+        </div>
+
+        <div class="card-panel full">
+          <h3>Usuarios Registrados</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Usuario</th>
+                <th>Rol</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PESTAÑA 3: PREFERENCIAS -->
+    <section id="tab-preferencias" class="tab-panel">
+      <div class="card-panel">
+        <h3>Preferencias del Punto de Venta</h3>
+        <form id="prefsForm">
+          <div class="two-cols">
+            <div class="form-group">
+              <label for="prefDefaultCategory">Categoría inicial al abrir Ventas:</label>
+              <select id="prefDefaultCategory">
+                <option value="todos">Todos los productos</option>
+                <option value="hotdogs">Hot Dogs</option>
+                <option value="papas">Papas Fritas</option>
+                <option value="refrescos">Refrescos</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="prefMaxQty">Límite máximo por producto en una orden:</label>
+              <input type="number" id="prefMaxQty" min="1" max="100" value="20" required />
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="prefBlockNoStock" checked />
+            Bloquear venta si no hay materia prima suficiente en inventario
+          </label>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="prefConfirmSale" />
+            Pedir confirmación antes de cobrar una venta
+          </label>
+
+          <button type="submit" class="btn-save">Guardar Preferencias</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab)?.classList.add("active");
+      });
+    });
+  </script>
+  <script src="../js/app.js"></script>
+</body>
+</html>
