@@ -17,14 +17,238 @@
 
     const esAdmin = usuarioActivo.rol === "Administrador";
     if (!esAdmin && (ruta.includes("inventario.html") || ruta.includes("configuration.html"))) {
-      alert("Acceso denegado: solo el Administrador puede ingresar a este apartado.");
+      sessionStorage.setItem(
+        "cafecontrol_toast",
+        JSON.stringify({
+          mensaje: "Acceso denegado: solo el Administrador puede ingresar a este apartado.",
+          tipo: "error"
+        })
+      );
       window.location.replace("dashboard.html");
     }
   }
 })();
 
+// ==========================================
+// SISTEMA DE NOTIFICACIONES VISUALES (TOASTS) Y MODAL
+// ==========================================
+(() => {
+  if (document.getElementById("cafecontrol-toast-styles")) return;
+  const style = document.createElement("style");
+  style.id = "cafecontrol-toast-styles";
+  style.textContent = `
+    #cc-toast-container {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 360px;
+      width: calc(100% - 48px);
+      pointer-events: none;
+    }
+    .cc-toast {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background-color: #181a20;
+      color: #f3f4f6;
+      border: 1px solid #2a2e3b;
+      border-left: 4px solid #3b82f6;
+      border-radius: 10px;
+      padding: 13px 16px;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 0.92rem;
+      line-height: 1.35;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+      transform: translateX(120%);
+      opacity: 0;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+    .cc-toast.show {
+      transform: translateX(0);
+      opacity: 1;
+    }
+    .cc-toast.success { border-left-color: #22c55e; }
+    .cc-toast.error { border-left-color: #ef4444; }
+    .cc-toast.warning { border-left-color: #f59e0b; }
+    .cc-toast-body {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .cc-toast-icon {
+      font-size: 1.15rem;
+      flex-shrink: 0;
+    }
+    .cc-toast-close {
+      background: transparent;
+      border: none;
+      color: #9ca3af;
+      font-size: 1rem;
+      cursor: pointer;
+      padding: 2px 4px;
+      line-height: 1;
+    }
+    .cc-toast-close:hover { color: #ffffff; }
+
+    /* Modal de confirmación oscuro */
+    .cc-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      background: rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(3px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      animation: ccFadeIn 0.18s ease;
+    }
+    .cc-modal-box {
+      background: #14151a;
+      border: 1px solid #2a2e3b;
+      border-radius: 14px;
+      max-width: 400px;
+      width: 100%;
+      padding: 24px;
+      color: #f3f4f6;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+    }
+    .cc-modal-box h3 {
+      font-size: 1.12rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: #ffffff;
+    }
+    .cc-modal-box p {
+      font-size: 0.95rem;
+      color: #d1d5db;
+      margin-bottom: 20px;
+      line-height: 1.45;
+    }
+    .cc-modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+    .cc-modal-actions button {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .cc-modal-actions button:hover { opacity: 0.9; }
+    .cc-btn-cancel {
+      background: #262934;
+      color: #e5e7eb;
+    }
+    .cc-btn-confirm {
+      background: #c9302c;
+      color: #ffffff;
+    }
+    @keyframes ccFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  `;
+  document.head.appendChild(style);
+})();
+
+function mostrarToast(mensaje, tipo = "info", duracion = 3800) {
+  let contenedor = document.getElementById("cc-toast-container");
+  if (!contenedor) {
+    contenedor = document.createElement("div");
+    contenedor.id = "cc-toast-container";
+    document.body.appendChild(contenedor);
+  }
+
+  const iconos = {
+    success: "✅",
+    error: "❌",
+    warning: "⚠️",
+    info: "ℹ️"
+  };
+
+  const toast = document.createElement("div");
+  toast.className = `cc-toast ${tipo}`;
+  toast.innerHTML = `
+    <div class="cc-toast-body">
+      <span class="cc-toast-icon">${iconos[tipo] || iconos.info}</span>
+      <span>${mensaje}</span>
+    </div>
+    <button type="button" class="cc-toast-close" aria-label="Cerrar">✕</button>
+  `;
+
+  contenedor.appendChild(toast);
+  requestAnimationFrame(() => toast.classList.add("show"));
+
+  const cerrarToast = () => {
+    toast.classList.remove("show");
+    setTimeout(() => toast.remove(), 260);
+  };
+
+  toast.querySelector(".cc-toast-close").addEventListener("click", cerrarToast);
+  setTimeout(cerrarToast, duracion);
+}
+
+function confirmarAccion(mensaje, textoConfirmar = "Confirmar") {
+  return new Promise((resolve) => {
+    const backdrop = document.createElement("div");
+    backdrop.className = "cc-modal-backdrop";
+    backdrop.innerHTML = `
+      <div class="cc-modal-box" role="dialog" aria-modal="true">
+        <h3>Confirmar acción</h3>
+        <p>${mensaje}</p>
+        <div class="cc-modal-actions">
+          <button type="button" class="cc-btn-cancel">Cancelar</button>
+          <button type="button" class="cc-btn-confirm">${textoConfirmar}</button>
+        </div>
+      </div>
+    `;
+
+    const cerrar = (resultado) => {
+      document.removeEventListener("keydown", onKeyDown);
+      backdrop.remove();
+      resolve(resultado);
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") cerrar(false);
+    };
+
+    backdrop.querySelector(".cc-btn-cancel").addEventListener("click", () => cerrar(false));
+    backdrop.querySelector(".cc-btn-confirm").addEventListener("click", () => cerrar(true));
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) cerrar(false);
+    });
+    document.addEventListener("keydown", onKeyDown);
+
+    document.body.appendChild(backdrop);
+    backdrop.querySelector(".cc-btn-confirm").focus();
+  });
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   const usuarioActivo = JSON.parse(localStorage.getItem("cafecontrol_user") || "null");
+
+  // Mostrar notificación pendiente tras redirección (ej. acceso denegado)
+  const toastPendiente = sessionStorage.getItem("cafecontrol_toast");
+  if (toastPendiente) {
+    sessionStorage.removeItem("cafecontrol_toast");
+    try {
+      const { mensaje, tipo } = JSON.parse(toastPendiente);
+      mostrarToast(mensaje, tipo || "info");
+    } catch (_) {}
+  }
 
   // Ocultar Inventario y Configuración de inmediato sin esperar consultas a Aiven
   if (usuarioActivo && usuarioActivo.rol !== "Administrador") {
@@ -98,14 +322,14 @@ document.addEventListener("DOMContentLoaded", async () => {
         const data = await res.json();
 
         if (!res.ok) {
-          alert(data.error || "Usuario o contraseña incorrectos");
+          mostrarToast(data.error || "Usuario o contraseña incorrectos", "error");
           return;
         }
 
         localStorage.setItem("cafecontrol_user", JSON.stringify(data.usuario));
         window.location.href = "pages/dashboard.html";
       } catch (err) {
-        alert("Error de conexión con el servidor");
+        mostrarToast("Error de conexión con el servidor", "error");
       }
     });
   }
@@ -217,7 +441,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         e.stopPropagation();
         const maxLimite = Math.max(1, Number(prefsSistema.limite_cantidad || 20));
         if (cantidadStepper >= maxLimite) {
-          alert(`El límite configurado por producto es de ${maxLimite} unidades.`);
+          mostrarToast(
+            `El límite configurado por producto es de ${maxLimite} unidades.`,
+            "warning"
+          );
           return;
         }
         cantidadStepper++;
@@ -296,7 +523,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const maxLimite = Math.max(1, Number(prefsSistema.limite_cantidad || 20));
 
       if (bloquear && Number(producto.stock_actual) <= 0) {
-        alert(`No hay insumos suficientes para preparar ${producto.nombre}`);
+        mostrarToast(`No hay insumos suficientes para preparar ${producto.nombre}.`, "error");
         return;
       }
 
@@ -304,13 +531,17 @@ document.addEventListener("DOMContentLoaded", async () => {
       const nuevaCantidad = (existente ? existente.qty : 0) + cantidadStepper;
 
       if (nuevaCantidad > maxLimite) {
-        alert(`Límite máximo configurado: ${maxLimite} unidades de ${producto.nombre} por orden.`);
+        mostrarToast(
+          `Límite máximo configurado: ${maxLimite} unidades de ${producto.nombre} por orden.`,
+          "warning"
+        );
         return;
       }
 
       if (bloquear && nuevaCantidad > Number(producto.stock_actual)) {
-        alert(
-          `Solo alcanza la materia prima para ${producto.stock_actual} unidades de ${producto.nombre}`
+        mostrarToast(
+          `Solo alcanza la materia prima para ${producto.stock_actual} unidades de ${producto.nombre}.`,
+          "warning"
         );
         return;
       }
@@ -343,7 +574,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         tarjetasOriginales.forEach((card) => {
           card.style.cursor = "pointer";
 
-          // Eliminar cualquier etiqueta de disponibilidad
           card.querySelectorAll(".stock-badge-pos").forEach((el) => el.remove());
           Array.from(card.querySelectorAll("*")).forEach((el) => {
             if (el.children.length === 0 && el.textContent.trim().startsWith("Disponibles:")) {
@@ -404,16 +634,17 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     btnConfirmarVenta?.addEventListener("click", async () => {
       if (carrito.length === 0) {
-        alert("Selecciona al menos un producto antes de confirmar la venta.");
+        mostrarToast("Selecciona al menos un producto antes de confirmar la venta.", "warning");
         return;
       }
 
       const totalActual = carrito.reduce((acc, i) => acc + i.precio * i.qty, 0);
-      if (
-        Boolean(Number(prefsSistema.confirmar_venta)) &&
-        !confirm(`¿Confirmar cobro por $${totalActual.toFixed(2)}?`)
-      ) {
-        return;
+      if (Boolean(Number(prefsSistema.confirmar_venta))) {
+        const aceptado = await confirmarAccion(
+          `¿Confirmar cobro por $${totalActual.toFixed(2)}?`,
+          "Cobrar"
+        );
+        if (!aceptado) return;
       }
 
       try {
@@ -428,15 +659,18 @@ document.addEventListener("DOMContentLoaded", async () => {
         const data = await res.json();
 
         if (res.ok) {
-          alert(`Venta #${data.ventaId} registrada por $${Number(data.total).toFixed(2)}`);
+          mostrarToast(
+            `Venta #${data.ventaId} registrada por $${Number(data.total).toFixed(2)}`,
+            "success"
+          );
           carrito = [];
           actualizarTotalesYCarrito();
           await vincularTarjetasConAiven();
         } else {
-          alert(data.error || "No se pudo registrar la venta");
+          mostrarToast(data.error || "No se pudo registrar la venta", "error");
         }
       } catch (err) {
-        alert("Error de conexión con el servidor");
+        mostrarToast("Error de conexión con el servidor", "error");
       }
     });
 
@@ -567,9 +801,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (res.ok) {
         e.target.reset();
         await cargarInventario();
-        alert("Inventario de materia prima actualizado en Aiven.");
+        mostrarToast("Inventario de materia prima actualizado en Aiven.", "success");
       } else {
-        alert("Error al registrar el movimiento: " + (data.error || ""));
+        mostrarToast("Error al registrar el movimiento: " + (data.error || ""), "error");
       }
     });
 
@@ -701,11 +935,15 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         usersBody.querySelectorAll("[data-del-user]").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            if (!confirm("¿Eliminar este usuario?")) return;
+            const aceptado = await confirmarAccion("¿Eliminar este usuario?", "Eliminar");
+            if (!aceptado) return;
             const res = await fetch(`/api/usuarios/${btn.dataset.delUser}`, {
               method: "DELETE"
             });
-            if (res.ok) await cargarConfiguracion();
+            if (res.ok) {
+              mostrarToast("Usuario eliminado correctamente.", "success");
+              await cargarConfiguracion();
+            }
           });
         });
       }
@@ -745,9 +983,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (res.ok) {
         await cargarConfiguracion();
-        alert("Precio y configuración guardados en Aiven.");
+        mostrarToast("Precio y configuración guardados en Aiven.", "success");
       } else {
-        alert("Error al actualizar el producto.");
+        mostrarToast("Error al actualizar el producto.", "error");
       }
     });
 
@@ -769,9 +1007,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (res.ok) {
         e.target.reset();
         await cargarConfiguracion();
-        alert("Usuario creado correctamente en Aiven.");
+        mostrarToast("Usuario creado correctamente en Aiven.", "success");
       } else {
-        alert("Error al crear el usuario (verifica que el nombre de usuario no exista ya).");
+        mostrarToast(
+          "Error al crear el usuario (verifica que el nombre de usuario no exista ya).",
+          "error"
+        );
       }
     });
 
@@ -794,12 +1035,12 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         if (res.ok) {
           await cargarConfiguracion();
-          alert("Preferencias guardadas correctamente en Aiven.");
+          mostrarToast("Preferencias guardadas correctamente en Aiven.", "success");
         } else {
-          alert("Error al guardar: " + (data.error || "No se pudo actualizar"));
+          mostrarToast("Error al guardar: " + (data.error || "No se pudo actualizar"), "error");
         }
       } catch (err) {
-        alert("Error de conexión con el servidor al guardar preferencias.");
+        mostrarToast("Error de conexión con el servidor al guardar preferencias.", "error");
       }
     });
 
