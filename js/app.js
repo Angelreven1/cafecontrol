@@ -170,6 +170,14 @@ function mostrarToast(mensaje, tipo = "info", duracion = 3800) {
     contenedor.id = "cc-toast-container";
     document.body.appendChild(contenedor);
   }
+  // Convertir cualquier alert() nativo residual en notificación Toast
+window.alert = (mensaje) => {
+  const texto = String(mensaje || "");
+  const esError = /error|denegado|incorrectos|no hay|no se pudo/i.test(texto);
+  const esAdvertencia = /límite|solo alcanza|selecciona/i.test(texto);
+  const tipo = esError ? "error" : esAdvertencia ? "warning" : "success";
+  mostrarToast(texto, tipo);
+};
 
   const iconos = {
     success: "✅",
