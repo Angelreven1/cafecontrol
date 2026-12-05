@@ -30,7 +30,7 @@
 })();
 
 // ==========================================
-// SISTEMA DE NOTIFICACIONES VISUALES (TOASTS) Y MODAL
+// SISTEMA DE NOTIFICACIONES VISUALES (TOASTS), MODAL Y TICKETS
 // ==========================================
 (() => {
   if (document.getElementById("cafecontrol-toast-styles")) return;
@@ -159,6 +159,105 @@
       from { opacity: 0; }
       to { opacity: 1; }
     }
+
+    /* Vista previa e impresión de Ticket */
+    .cc-ticket-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 10001;
+      background: rgba(0, 0, 0, 0.76);
+      backdrop-filter: blur(3px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      animation: ccFadeIn 0.18s ease;
+    }
+    .cc-ticket-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      max-height: 92vh;
+    }
+    .cc-ticket-paper {
+      background: #ffffff;
+      color: #111827;
+      width: 310px;
+      padding: 20px 18px;
+      border-radius: 6px;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 13px;
+      line-height: 1.4;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.65);
+      overflow-y: auto;
+    }
+    .cc-ticket-center { text-align: center; }
+    .cc-ticket-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      margin: 0;
+    }
+    .cc-ticket-divider {
+      border: none;
+      border-top: 1px dashed #6b7280;
+      margin: 10px 0;
+    }
+    .cc-ticket-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 4px 0;
+    }
+    .cc-ticket-total {
+      font-size: 16px;
+      font-weight: 700;
+      margin-top: 6px;
+    }
+    .cc-ticket-actions {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+    }
+    .cc-ticket-actions button {
+      flex: 1;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 14px;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cc-btn-print {
+      background: #dc2626;
+      color: #ffffff;
+    }
+    .cc-btn-close-ticket {
+      background: #262934;
+      color: #f3f4f6;
+    }
+
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      #cc-ticket-printable,
+      #cc-ticket-printable * {
+        visibility: visible !important;
+      }
+      #cc-ticket-printable {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 80mm;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        padding: 4mm;
+        margin: 0;
+      }
+    }
   `;
   document.head.appendChild(style);
 })();
@@ -170,14 +269,6 @@ function mostrarToast(mensaje, tipo = "info", duracion = 3800) {
     contenedor.id = "cc-toast-container";
     document.body.appendChild(contenedor);
   }
-  // Convertir cualquier alert() nativo residual en notificación Toast
-window.alert = (mensaje) => {
-  const texto = String(mensaje || "");
-  const esError = /error|denegado|incorrectos|no hay|no se pudo/i.test(texto);
-  const esAdvertencia = /límite|solo alcanza|selecciona/i.test(texto);
-  const tipo = esError ? "error" : esAdvertencia ? "warning" : "success";
-  mostrarToast(texto, tipo);
-};
 
   const iconos = {
     success: "✅",
@@ -207,6 +298,15 @@ window.alert = (mensaje) => {
   toast.querySelector(".cc-toast-close").addEventListener("click", cerrarToast);
   setTimeout(cerrarToast, duracion);
 }
+
+// Convertir cualquier alert() nativo residual en notificación Toast
+window.alert = (mensaje) => {
+  const texto = String(mensaje || "");
+  const esError = /error|denegado|incorrectos|no hay|no se pudo/i.test(texto);
+  const esAdvertencia = /límite|solo alcanza|selecciona|aún no/i.test(texto);
+  const tipo = esError ? "error" : esAdvertencia ? "warning" : "success";
+  mostrarToast(texto, tipo);
+};
 
 function confirmarAccion(mensaje, textoConfirmar = "Confirmar") {
   return new Promise((resolve) => {
@@ -243,6 +343,96 @@ function confirmarAccion(mensaje, textoConfirmar = "Confirmar") {
     document.body.appendChild(backdrop);
     backdrop.querySelector(".cc-btn-confirm").focus();
   });
+}
+
+function mostrarTicketVenta({ folio, total, items, cajero, fecha }) {
+  const fechaObj = fecha ? new Date(fecha) : new Date();
+  localStorage.setItem(
+    "cafecontrol_ultimo_ticket",
+    JSON.stringify({ folio, total, items, cajero, fecha: fechaObj.toISOString() })
+  );
+
+  const fechaTexto = fechaObj.toLocaleDateString("es-MX", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+  });
+  const horaTexto = fechaObj.toLocaleTimeString("es-MX", {
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+
+  const filasProductos = items
+    .map(
+      (it) => `
+      <div class="cc-ticket-row">
+        <span>${it.qty}x ${it.nombre}</span>
+        <span>$${(Number(it.precio) * Number(it.qty)).toFixed(2)}</span>
+      </div>
+    `
+    )
+    .join("");
+
+  const backdrop = document.createElement("div");
+  backdrop.className = "cc-ticket-backdrop";
+  backdrop.innerHTML = `
+    <div class="cc-ticket-wrapper">
+      <div class="cc-ticket-paper" id="cc-ticket-printable">
+        <div class="cc-ticket-center">
+          <p class="cc-ticket-title">CAFÉCONTROL</p>
+          <div>Hot Dogs • Papas • Refrescos</div>
+          <div>Ticket de Venta</div>
+        </div>
+
+        <hr class="cc-ticket-divider" />
+
+        <div class="cc-ticket-row"><span>Folio:</span><strong>#${folio}</strong></div>
+        <div class="cc-ticket-row"><span>Fecha:</span><span>${fechaTexto} ${horaTexto}</span></div>
+        <div class="cc-ticket-row"><span>Atendió:</span><span>${cajero}</span></div>
+
+        <hr class="cc-ticket-divider" />
+
+        ${filasProductos}
+
+        <hr class="cc-ticket-divider" />
+
+        <div class="cc-ticket-row cc-ticket-total">
+          <span>TOTAL MXN:</span>
+          <span>$${Number(total).toFixed(2)}</span>
+        </div>
+
+        <hr class="cc-ticket-divider" />
+
+        <div class="cc-ticket-center">
+          <div>¡Gracias por su preferencia!</div>
+          <small>Conserve este comprobante</small>
+        </div>
+      </div>
+
+      <div class="cc-ticket-actions">
+        <button type="button" class="cc-btn-close-ticket">Cerrar</button>
+        <button type="button" class="cc-btn-print">🖨️ Imprimir Ticket</button>
+      </div>
+    </div>
+  `;
+
+  const cerrarTicket = () => {
+    document.removeEventListener("keydown", onKeyDown);
+    backdrop.remove();
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === "Escape") cerrarTicket();
+  };
+
+  backdrop.querySelector(".cc-btn-close-ticket").addEventListener("click", cerrarTicket);
+  backdrop.querySelector(".cc-btn-print").addEventListener("click", () => window.print());
+  backdrop.addEventListener("click", (e) => {
+    if (e.target === backdrop) cerrarTicket();
+  });
+  document.addEventListener("keydown", onKeyDown);
+
+  document.body.appendChild(backdrop);
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -640,6 +830,25 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
     });
 
+    // Botón para reimprimir el último ticket cobrado
+    if (btnConfirmarVenta && !document.getElementById("btnReimprimirTicket")) {
+      const btnReimprimir = document.createElement("button");
+      btnReimprimir.id = "btnReimprimirTicket";
+      btnReimprimir.type = "button";
+      btnReimprimir.textContent = "🧾 Reimprimir último ticket";
+      btnReimprimir.style.cssText =
+        "width:100%; margin-top:10px; padding:10px; background:#232631; color:#e5e7eb; border:1px solid #323644; border-radius:8px; font-weight:600; cursor:pointer;";
+      btnReimprimir.addEventListener("click", () => {
+        const guardado = JSON.parse(localStorage.getItem("cafecontrol_ultimo_ticket") || "null");
+        if (!guardado) {
+          mostrarToast("Aún no hay ningún ticket registrado en esta sesión.", "warning");
+          return;
+        }
+        mostrarTicketVenta(guardado);
+      });
+      btnConfirmarVenta.insertAdjacentElement("afterend", btnReimprimir);
+    }
+
     btnConfirmarVenta?.addEventListener("click", async () => {
       if (carrito.length === 0) {
         mostrarToast("Selecciona al menos un producto antes de confirmar la venta.", "warning");
@@ -655,13 +864,15 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!aceptado) return;
       }
 
+      const itemsVendidos = carrito.map((item) => ({ ...item }));
+
       try {
         const res = await fetch("/api/ventas", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             usuario_id: usuarioActivo?.id || 1,
-            items: carrito
+            items: itemsVendidos
           })
         });
         const data = await res.json();
@@ -674,6 +885,13 @@ document.addEventListener("DOMContentLoaded", async () => {
           carrito = [];
           actualizarTotalesYCarrito();
           await vincularTarjetasConAiven();
+
+          mostrarTicketVenta({
+            folio: data.ventaId,
+            total: data.total,
+            items: itemsVendidos,
+            cajero: usuarioActivo?.nombre || "Cajero"
+          });
         } else {
           mostrarToast(data.error || "No se pudo registrar la venta", "error");
         }
