@@ -8,6 +8,58 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json());
 app.use(express.static(path.join(__dirname)));
 
+
+async function obtenerRecetasNormalizadas(db) {
+  const [tables] = await db.query("SHOW TABLES");
+  const tableNames = tables.map((row) => Object.values(row)[0]);
+
+  const candidatos = [
+    "recetas",
+    "producto_insumos",
+    "productos_insumos",
+    "receta_insumos",
+    "detalle_receta",
+    "detalle_recetas"
+  ];
+
+  const tablaRecetas =
+    candidatos.find((c) => tableNames.includes(c)) ||
+    tableNames.find(
+      (t) =>
+        !["insumos", "productos", "movimientos_inventario", "ventas", "detalle_ventas", "usuarios", "preferencias"].includes(t) &&
+        (t.includes("receta") || (t.includes("producto") && t.includes("insumo")))
+    );
+
+  if (!tablaRecetas) {
+    console.warn("No se encontró tabla de recetas en Aiven. Tablas existentes:", tableNames);
+    return [];
+  }
+
+  const [cols] = await db.query(`SHOW COLUMNS FROM \`${tablaRecetas}\``);
+  const colNames = cols.map((c) => c.Field);
+
+  const colProd =
+    colNames.find((c) => ["producto_id", "id_producto"].includes(c)) ||
+    colNames.find((c) => c.includes("producto"));
+  const colInsumo =
+    colNames.find((c) => ["insumo_id", "id_insumo"].includes(c)) ||
+    colNames.find((c) => c.includes("insumo"));
+  const colCant =
+    colNames.find((c) =>
+      ["cantidad_requerida", "cantidad_necesaria", "cantidad", "porcion", "consumo", "gramos"].includes(c)
+    ) || colNames.find((c) => c.includes("cant") || c.includes("porcion"));
+
+  if (!colProd || !colInsumo || !colCant) {
+    console.warn(`Columnas no reconocidas en ${tablaRecetas}:`, colNames);
+    return [];
+  }
+
+  const [rows] = await db.query(
+    `SELECT \`${colProd}\` AS producto_id, \`${colInsumo}\` AS insumo_id, \`${colCant}\` AS cantidad_requerida FROM \`${tablaRecetas}\``
+  );
+  return rows;
+}
+
 // ==========================================
 // 1. AUTENTICACIÓN
 // ==========================================
@@ -34,14 +86,8 @@ app.post("/api/login", async (req, res) => {
 app.get("/api/productos", async (req, res) => {
   try {
     const [productos] = await pool.query("SELECT * FROM productos ORDER BY id ASC");
-    let recetas = [];
-    let insumos = [];
-    try {
-      const [rRows] = await pool.query("SELECT * FROM producto_insumos");
-      const [iRows] = await pool.query("SELECT id, stock_actual FROM insumos");
-      recetas = rRows;
-      insumos = iRows;
-    } catch (_) {}
+    const recetas = await obtenerRecetasNormalizadas(pool);
+    const [insumos] = await pool.query("SELECT id, stock_actual FROM insumos");
 
     const conStockCalculado = productos.map((prod) => {
       const reqs = recetas.filter((r) => Number(r.producto_id) === Number(prod.id));
@@ -50,7 +96,7 @@ app.get("/api/productos", async (req, res) => {
       let maxPorciones = Infinity;
       for (const r of reqs) {
         const ins = insumos.find((i) => Number(i.id) === Number(r.insumo_id));
-        const cantReq = Number(r.cantidad_requerida || r.cantidad || 0);
+        const cantReq = Number(r.cantidad_requerida || 0);
         if (ins && cantReq > 0) {
           const porciones = Math.floor(Number(ins.stock_actual) / cantReq);
           if (porciones < maxPorciones) maxPorciones = porciones;
@@ -179,7 +225,7 @@ app.post("/api/inventario/movimiento", async (req, res) => {
 });
 
 // ==========================================
-// 4. PUNTO DE VENTA (Adaptable a columnas reales de Aiven)
+// 4. PUNTO DE VENTA (Con descuento automático de recetas)
 // ==========================================
 app.post("/api/ventas", async (req, res) => {
   const { items, usuario_id } = req.body;
@@ -191,7 +237,6 @@ app.post("/api/ventas", async (req, res) => {
   try {
     await conn.beginTransaction();
 
-    // Verificar preferencias
     let bloquearSinStock = true;
     try {
       const [prefRows] = await conn.query("SELECT * FROM preferencias LIMIT 1");
@@ -200,7 +245,7 @@ app.post("/api/ventas", async (req, res) => {
       }
     } catch (_) {}
 
-    // Calcular consumo de insumos por receta
+    const todasLasRecetas = await obtenerRecetasNormalizadas(conn);
     const consumoPorInsumo = new Map();
     let totalVenta = 0;
 
@@ -209,21 +254,19 @@ app.post("/api/ventas", async (req, res) => {
       const precio = Number(item.precio);
       totalVenta += precio * qty;
 
-      try {
-        const [recetaRows] = await conn.query(
-          "SELECT * FROM producto_insumos WHERE producto_id = ?",
-          [item.id]
-        );
-        for (const r of recetaRows) {
-          const cantReq = Number(r.cantidad_requerida || r.cantidad || 0);
-          const reqTotal = cantReq * qty;
-          const prev = consumoPorInsumo.get(r.insumo_id) || 0;
-          consumoPorInsumo.set(r.insumo_id, Number((prev + reqTotal).toFixed(2)));
-        }
-      } catch (_) {}
+      const recetaProducto = todasLasRecetas.filter(
+        (r) => Number(r.producto_id) === Number(item.id)
+      );
+
+      for (const r of recetaProducto) {
+        const cantReq = Number(r.cantidad_requerida || 0);
+        const reqTotal = cantReq * qty;
+        const insId = Number(r.insumo_id);
+        const prev = consumoPorInsumo.get(insId) || 0;
+        consumoPorInsumo.set(insId, Number((prev + reqTotal).toFixed(2)));
+      }
     }
 
-    // Validar existencias en inventario
     if (bloquearSinStock) {
       for (const [insumoId, requerido] of consumoPorInsumo.entries()) {
         const [insRows] = await conn.query(
@@ -242,7 +285,6 @@ app.post("/api/ventas", async (req, res) => {
       }
     }
 
-    // Detectar columnas reales de la tabla ventas
     const [ventaCols] = await conn.query("SHOW COLUMNS FROM ventas");
     const vColNames = ventaCols.map((c) => c.Field);
     const vFields = ["total"];
@@ -259,7 +301,6 @@ app.post("/api/ventas", async (req, res) => {
     );
     const ventaId = ventaResult.insertId;
 
-    // Detectar columnas reales de detalle_ventas
     const [detCols] = await conn.query("SHOW COLUMNS FROM detalle_ventas");
     const dColNames = detCols.map((c) => c.Field);
 
@@ -290,12 +331,18 @@ app.post("/api/ventas", async (req, res) => {
       );
     }
 
-    // Descontar insumos (incluyendo gramos de aderezos)
+    // Descontar insumos de Aiven y registrar movimiento automático de salida
     for (const [insumoId, requerido] of consumoPorInsumo.entries()) {
       await conn.query(
         "UPDATE insumos SET stock_actual = ROUND(GREATEST(0, stock_actual - ?), 2) WHERE id = ?",
         [requerido, insumoId]
       );
+      try {
+        await conn.query(
+          "INSERT INTO movimientos_inventario (insumo_id, tipo, cantidad, motivo) VALUES (?, 'Salida', ?, ?)",
+          [insumoId, requerido, `Venta #${ventaId}`]
+        );
+      } catch (_) {}
     }
 
     await conn.commit();
@@ -303,7 +350,8 @@ app.post("/api/ventas", async (req, res) => {
       ok: true,
       ventaId,
       venta_id: ventaId,
-      total: Number(totalVenta.toFixed(2))
+      total: Number(totalVenta.toFixed(2)),
+      insumos_descontados: consumoPorInsumo.size
     });
   } catch (err) {
     await conn.rollback();
