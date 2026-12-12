@@ -33,52 +33,79 @@ app.post("/api/login", async (req, res) => {
 // ==========================================
 app.get("/api/productos", async (req, res) => {
   try {
-    const [rows] = await pool.query("SELECT * FROM productos ORDER BY id ASC");
-    res.json(rows);
+    const [productos] = await pool.query("SELECT * FROM productos ORDER BY id ASC");
+    let recetas = [];
+    let insumos = [];
+    try {
+      const [rRows] = await pool.query("SELECT * FROM producto_insumos");
+      const [iRows] = await pool.query("SELECT id, stock_actual FROM insumos");
+      recetas = rRows;
+      insumos = iRows;
+    } catch (_) {}
+
+    const conStockCalculado = productos.map((prod) => {
+      const reqs = recetas.filter((r) => Number(r.producto_id) === Number(prod.id));
+      if (reqs.length === 0) return prod;
+
+      let maxPorciones = Infinity;
+      for (const r of reqs) {
+        const ins = insumos.find((i) => Number(i.id) === Number(r.insumo_id));
+        const cantReq = Number(r.cantidad_requerida || r.cantidad || 0);
+        if (ins && cantReq > 0) {
+          const porciones = Math.floor(Number(ins.stock_actual) / cantReq);
+          if (porciones < maxPorciones) maxPorciones = porciones;
+        }
+      }
+      return {
+        ...prod,
+        stock_actual: maxPorciones === Infinity ? prod.stock_actual : maxPorciones
+      };
+    });
+
+    res.json(conStockCalculado);
   } catch (err) {
     console.error("Error en GET /api/productos:", err);
     res.status(500).json({ error: "Error al obtener productos" });
   }
 });
 
-app.post("/api/productos", async (req, res) => {
-  const { nombre, categoria, precio, emoji } = req.body;
-  if (!nombre || isNaN(Number(precio))) {
-    return res.status(400).json({ error: "Datos de producto inválidos" });
-  }
-  try {
-    const [result] = await pool.query(
-      "INSERT INTO productos (nombre, categoria, precio, emoji) VALUES (?, ?, ?, ?)",
-      [nombre, categoria || "Hot Dogs", Number(precio), emoji || "🌭"]
-    );
-    res.json({ ok: true, id: result.insertId });
-  } catch (err) {
-    console.error("Error en POST /api/productos:", err);
-    res.status(500).json({ error: "Error al crear producto" });
-  }
-});
-
 app.put("/api/productos/:id", async (req, res) => {
-  const { nombre, categoria, precio, emoji } = req.body;
+  const { precio, stock_minimo, nombre, categoria, emoji } = req.body;
   try {
-    await pool.query(
-      "UPDATE productos SET nombre = ?, categoria = ?, precio = ?, emoji = ? WHERE id = ?",
-      [nombre, categoria, Number(precio), emoji || "🌭", req.params.id]
-    );
+    const [cols] = await pool.query("SHOW COLUMNS FROM productos");
+    const colNames = cols.map((c) => c.Field);
+    const updates = [];
+    const values = [];
+
+    if (precio !== undefined && colNames.includes("precio")) {
+      updates.push("precio = ?");
+      values.push(Number(precio));
+    }
+    if (stock_minimo !== undefined && colNames.includes("stock_minimo")) {
+      updates.push("stock_minimo = ?");
+      values.push(Number(stock_minimo));
+    }
+    if (nombre !== undefined && colNames.includes("nombre")) {
+      updates.push("nombre = ?");
+      values.push(nombre);
+    }
+    if (categoria !== undefined && colNames.includes("categoria")) {
+      updates.push("categoria = ?");
+      values.push(categoria);
+    }
+    if (emoji !== undefined && colNames.includes("emoji")) {
+      updates.push("emoji = ?");
+      values.push(emoji);
+    }
+
+    if (updates.length > 0) {
+      values.push(req.params.id);
+      await pool.query(`UPDATE productos SET ${updates.join(", ")} WHERE id = ?`, values);
+    }
     res.json({ ok: true });
   } catch (err) {
     console.error("Error en PUT /api/productos:", err);
-    res.status(500).json({ error: "Error al actualizar producto" });
-  }
-});
-
-app.delete("/api/productos/:id", async (req, res) => {
-  try {
-    await pool.query("DELETE FROM productos WHERE id = ?", [req.params.id]);
-    res.json({ ok: true });
-  } catch (err) {
-    console.error("Error en DELETE /api/productos:", err);
-    res.status(500).json({ error: "Error al eliminar producto" });
+    res.status(500).json({ error: err.sqlMessage || "Error al actualizar producto" });
   }
 });
 
@@ -137,30 +164,23 @@ app.post("/api/inventario/movimiento", async (req, res) => {
       [cantNum, insumo_id]
     );
 
-    await pool.query(
-      "INSERT INTO movimientos_inventario (insumo_id, tipo, cantidad, motivo) VALUES (?, 'Entrada', ?, ?)",
-      [insumo_id, cantNum, motivo || "Compra a proveedor"]
-    );
+    try {
+      await pool.query(
+        "INSERT INTO movimientos_inventario (insumo_id, tipo, cantidad, motivo) VALUES (?, 'Entrada', ?, ?)",
+        [insumo_id, cantNum, motivo || "Compra a proveedor"]
+      );
+    } catch (_) {}
 
     res.json({ ok: true, mensaje: "Entrada registrada correctamente." });
   } catch (err) {
     console.error("Error en POST /api/inventario/movimiento:", err);
-    res.status(500).json({ error: "Error al actualizar el inventario." });
+    res.status(500).json({ error: err.sqlMessage || "Error al actualizar el inventario." });
   }
 });
 
 // ==========================================
-// 4. PUNTO DE VENTA (Descuento automático por receta)
+// 4. PUNTO DE VENTA (Adaptable a columnas reales de Aiven)
 // ==========================================
-app.get("/api/recetas", async (req, res) => {
-  try {
-    const [rows] = await pool.query("SELECT * FROM producto_insumos");
-    res.json(rows);
-  } catch (err) {
-    res.json([]);
-  }
-});
-
 app.post("/api/ventas", async (req, res) => {
   const { items, usuario_id } = req.body;
   if (!Array.isArray(items) || items.length === 0) {
@@ -171,11 +191,16 @@ app.post("/api/ventas", async (req, res) => {
   try {
     await conn.beginTransaction();
 
-    // Verificar preferencias del sistema
-    const [prefRows] = await conn.query("SELECT * FROM preferencias LIMIT 1");
-    const bloquearSinStock = prefRows.length ? Number(prefRows[0].bloquear_sin_stock) === 1 : true;
+    // Verificar preferencias
+    let bloquearSinStock = true;
+    try {
+      const [prefRows] = await conn.query("SELECT * FROM preferencias LIMIT 1");
+      if (prefRows.length > 0) {
+        bloquearSinStock = Number(prefRows[0].bloquear_sin_stock) === 1;
+      }
+    } catch (_) {}
 
-    // Calcular requerimientos totales de materia prima según receta
+    // Calcular consumo de insumos por receta
     const consumoPorInsumo = new Map();
     let totalVenta = 0;
 
@@ -184,19 +209,21 @@ app.post("/api/ventas", async (req, res) => {
       const precio = Number(item.precio);
       totalVenta += precio * qty;
 
-      const [recetaRows] = await conn.query(
-        "SELECT insumo_id, cantidad_requerida FROM producto_insumos WHERE producto_id = ?",
-        [item.id]
-      );
-
-      for (const r of recetaRows) {
-        const reqTotal = Number(r.cantidad_requerida) * qty;
-        const prev = consumoPorInsumo.get(r.insumo_id) || 0;
-        consumoPorInsumo.set(r.insumo_id, Number((prev + reqTotal).toFixed(2)));
-      }
+      try {
+        const [recetaRows] = await conn.query(
+          "SELECT * FROM producto_insumos WHERE producto_id = ?",
+          [item.id]
+        );
+        for (const r of recetaRows) {
+          const cantReq = Number(r.cantidad_requerida || r.cantidad || 0);
+          const reqTotal = cantReq * qty;
+          const prev = consumoPorInsumo.get(r.insumo_id) || 0;
+          consumoPorInsumo.set(r.insumo_id, Number((prev + reqTotal).toFixed(2)));
+        }
+      } catch (_) {}
     }
 
-    // Validar disponibilidad de insumos antes de descontar
+    // Validar existencias en inventario
     if (bloquearSinStock) {
       for (const [insumoId, requerido] of consumoPorInsumo.entries()) {
         const [insRows] = await conn.query(
@@ -215,24 +242,55 @@ app.post("/api/ventas", async (req, res) => {
       }
     }
 
-    // Registrar encabezado de venta
+    // Detectar columnas reales de la tabla ventas
+    const [ventaCols] = await conn.query("SHOW COLUMNS FROM ventas");
+    const vColNames = ventaCols.map((c) => c.Field);
+    const vFields = ["total"];
+    const vValues = [Number(totalVenta.toFixed(2))];
+
+    if (vColNames.includes("usuario_id")) {
+      vFields.push("usuario_id");
+      vValues.push(Number(usuario_id) || 1);
+    }
+
     const [ventaResult] = await conn.query(
-      "INSERT INTO ventas (total, usuario_id) VALUES (?, ?)",
-      [Number(totalVenta.toFixed(2)), usuario_id || 1]
+      `INSERT INTO ventas (${vFields.join(", ")}) VALUES (${vFields.map(() => "?").join(", ")})`,
+      vValues
     );
     const ventaId = ventaResult.insertId;
 
-    // Registrar detalle de venta
+    // Detectar columnas reales de detalle_ventas
+    const [detCols] = await conn.query("SHOW COLUMNS FROM detalle_ventas");
+    const dColNames = detCols.map((c) => c.Field);
+
     for (const item of items) {
       const qty = Number(item.qty || item.cantidad || 1);
       const precio = Number(item.precio);
+      const sub = Number((precio * qty).toFixed(2));
+
+      const dFields = ["venta_id", "producto_id", "cantidad"];
+      const dValues = [ventaId, item.id, qty];
+
+      if (dColNames.includes("precio_unitario")) {
+        dFields.push("precio_unitario");
+        dValues.push(precio);
+      } else if (dColNames.includes("precio")) {
+        dFields.push("precio");
+        dValues.push(precio);
+      }
+
+      if (dColNames.includes("subtotal")) {
+        dFields.push("subtotal");
+        dValues.push(sub);
+      }
+
       await conn.query(
-        "INSERT INTO detalle_ventas (venta_id, producto_id, cantidad, precio_unitario, subtotal) VALUES (?, ?, ?, ?, ?)",
-        [ventaId, item.id, qty, precio, Number((precio * qty).toFixed(2))]
+        `INSERT INTO detalle_ventas (${dFields.join(", ")}) VALUES (${dFields.map(() => "?").join(", ")})`,
+        dValues
       );
     }
 
-    // Descontar insumos del inventario (incluyendo gramos de aderezos)
+    // Descontar insumos (incluyendo gramos de aderezos)
     for (const [insumoId, requerido] of consumoPorInsumo.entries()) {
       await conn.query(
         "UPDATE insumos SET stock_actual = ROUND(GREATEST(0, stock_actual - ?), 2) WHERE id = ?",
@@ -243,14 +301,16 @@ app.post("/api/ventas", async (req, res) => {
     await conn.commit();
     res.json({
       ok: true,
+      ventaId,
       venta_id: ventaId,
-      total: Number(totalVenta.toFixed(2)),
-      fecha: new Date().toISOString()
+      total: Number(totalVenta.toFixed(2))
     });
   } catch (err) {
     await conn.rollback();
     console.error("Error en POST /api/ventas:", err);
-    res.status(500).json({ error: "Error al registrar la venta." });
+    res.status(500).json({
+      error: `Error al registrar la venta: ${err.sqlMessage || err.message}`
+    });
   } finally {
     conn.release();
   }
@@ -330,7 +390,7 @@ app.post("/api/usuarios", async (req, res) => {
     );
     res.json({ ok: true, id: result.insertId });
   } catch (err) {
-    res.status(500).json({ error: "Error al crear usuario" });
+    res.status(500).json({ error: err.sqlMessage || "Error al crear usuario" });
   }
 });
 
@@ -348,10 +408,10 @@ app.get("/api/preferencias", async (req, res) => {
     const [rows] = await pool.query("SELECT * FROM preferencias LIMIT 1");
     res.json(
       rows[0] || {
-        categoria_inicial: "Todos",
+        categoria_inicial: "todos",
         limite_cantidad: 20,
         bloquear_sin_stock: 1,
-        pedir_confirmacion: 1
+        confirmar_venta: 0
       }
     );
   } catch (err) {
@@ -360,23 +420,29 @@ app.get("/api/preferencias", async (req, res) => {
 });
 
 app.put("/api/preferencias", async (req, res) => {
-  const { categoria_inicial, limite_cantidad, bloquear_sin_stock, pedir_confirmacion } = req.body;
+  const { categoria_inicial, limite_cantidad, bloquear_sin_stock, confirmar_venta } = req.body;
   try {
+    const [cols] = await pool.query("SHOW COLUMNS FROM preferencias");
+    const colNames = cols.map((c) => c.Field);
+    const colConfirm = colNames.includes("confirmar_venta")
+      ? "confirmar_venta"
+      : "pedir_confirmacion";
+
     const [rows] = await pool.query("SELECT id FROM preferencias LIMIT 1");
     if (rows.length === 0) {
       await pool.query(
-        "INSERT INTO preferencias (categoria_inicial, limite_cantidad, bloquear_sin_stock, pedir_confirmacion) VALUES (?, ?, ?, ?)",
-        [categoria_inicial, Number(limite_cantidad || 20), bloquear_sin_stock ? 1 : 0, pedir_confirmacion ? 1 : 0]
+        `INSERT INTO preferencias (categoria_inicial, limite_cantidad, bloquear_sin_stock, ${colConfirm}) VALUES (?, ?, ?, ?)`,
+        [categoria_inicial || "todos", Number(limite_cantidad || 20), bloquear_sin_stock ? 1 : 0, confirmar_venta ? 1 : 0]
       );
     } else {
       await pool.query(
-        "UPDATE preferencias SET categoria_inicial = ?, limite_cantidad = ?, bloquear_sin_stock = ?, pedir_confirmacion = ? WHERE id = ?",
-        [categoria_inicial, Number(limite_cantidad || 20), bloquear_sin_stock ? 1 : 0, pedir_confirmacion ? 1 : 0, rows[0].id]
+        `UPDATE preferencias SET categoria_inicial = ?, limite_cantidad = ?, bloquear_sin_stock = ?, ${colConfirm} = ? WHERE id = ?`,
+        [categoria_inicial || "todos", Number(limite_cantidad || 20), bloquear_sin_stock ? 1 : 0, confirmar_venta ? 1 : 0, rows[0].id]
       );
     }
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: "Error al guardar preferencias" });
+    res.status(500).json({ error: err.sqlMessage || "Error al guardar preferencias" });
   }
 });
 
