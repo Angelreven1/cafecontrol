@@ -922,7 +922,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         f.textContent.includes("Registrar")
       );
 
-    // Identificar el selector de materia prima y ocultar el de Entrada/Salida
     const identificarSelectsInventario = () => {
       if (!movementForm) return { tipoSelect: null, insumoSelect: null };
       const selects = Array.from(movementForm.querySelectorAll("select"));
@@ -955,7 +954,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       return { tipoSelect, insumoSelect };
     };
 
-    // Ocultar permanentemente la opción de quitar del inventario (solo entradas)
+    // Ocultar selector de salida manual si existiera
     const { tipoSelect: tipoSelectInicial } = identificarSelectsInventario();
     if (tipoSelectInicial) {
       const labelPrev = tipoSelectInicial.previousElementSibling;
@@ -967,44 +966,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (contenedorGrupo) contenedorGrupo.style.display = "none";
     }
 
-    // Actualizar texto del formulario y botón a "Registrar Entrada"
-    if (movementForm) {
-      const cardPadre = movementForm.closest("div, section") || movementForm.parentElement;
-      const tituloForm = cardPadre?.querySelector("h2, h3");
-      if (tituloForm && tituloForm.textContent.includes("Movimiento")) {
-        tituloForm.textContent = "Registrar Entrada";
-      }
-      const btnSubmit = movementForm.querySelector('button[type="submit"]');
-      if (btnSubmit && btnSubmit.textContent.includes("Movimiento")) {
-        btnSubmit.textContent = "Registrar Entrada";
-      }
-    }
-
-    // Asegurar columna "LÍMITE MÁXIMO" en el encabezado de la tabla original
-    const tablaInventario = inventoryTableBody.closest("table");
-    const theadRow = tablaInventario?.querySelector("thead tr");
-    if (theadRow) {
-      const ths = Array.from(theadRow.querySelectorAll("th"));
-      const yaTieneLimite = ths.some((th) =>
-        th.textContent.toLowerCase().includes("límite") ||
-        th.textContent.toLowerCase().includes("limite")
-      );
-      if (!yaTieneLimite && ths.length >= 4) {
-        const thLimite = document.createElement("th");
-        thLimite.textContent = "LÍMITE MÁXIMO";
-        theadRow.insertBefore(thLimite, ths[ths.length - 1]);
-      }
-    }
-
     const limpiarNumero = (n) => Number(Number(n).toFixed(2));
 
     const cargarInventario = async () => {
       const insRes = await fetch("/api/insumos");
       listaInsumos = await insRes.json();
-
-      const numColumnas = tablaInventario
-        ? tablaInventario.querySelectorAll("thead th").length
-        : 5;
 
       inventoryTableBody.innerHTML = "";
       const { insumoSelect } = identificarSelectsInventario();
@@ -1013,38 +979,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       listaInsumos.forEach((ins) => {
         const actual = limpiarNumero(ins.stock_actual);
         const minimo = limpiarNumero(ins.stock_minimo);
-        const maximo = limpiarNumero(ins.stock_maximo || 30);
         const esBajo = actual <= minimo;
-        const esLleno = actual >= maximo;
 
-        const estado = esBajo ? "Stock Bajo" : esLleno ? "Límite Máximo" : "Óptimo";
-        const colorEstado = esBajo ? "#ef4444" : esLleno ? "#f59e0b" : "#22c55e";
+        const estado = esBajo ? "Stock Bajo" : "Óptimo";
+        const colorEstado = esBajo ? "#ef4444" : "#22c55e";
 
-        if (numColumnas === 5) {
-          inventoryTableBody.innerHTML += `
-            <tr>
-              <td>${ins.emoji} ${ins.nombre}</td>
-              <td>${actual} ${ins.unidad}</td>
-              <td>${minimo} ${ins.unidad}</td>
-              <td>${maximo} ${ins.unidad}</td>
-              <td style="color: ${colorEstado}; font-weight: 600;">${estado}</td>
-            </tr>
-          `;
-        } else {
-          inventoryTableBody.innerHTML += `
-            <tr>
-              <td>${ins.emoji} ${ins.nombre}</td>
-              <td>${ins.categoria || ""}</td>
-              <td>${actual} ${ins.unidad}</td>
-              <td>${minimo} ${ins.unidad}</td>
-              <td>${maximo} ${ins.unidad}</td>
-              <td style="color: ${colorEstado}; font-weight: 600;">${estado}</td>
-            </tr>
-          `;
-        }
+        inventoryTableBody.innerHTML += `
+          <tr>
+            <td>${ins.emoji} ${ins.nombre}</td>
+            <td>${actual} ${ins.unidad}</td>
+            <td style="color: ${colorEstado}; font-weight: 600;">${estado}</td>
+          </tr>
+        `;
 
         if (insumoSelect) {
-          insumoSelect.innerHTML += `<option value="${ins.id}">${ins.nombre} (${actual} / ${maximo} ${ins.unidad})</option>`;
+          insumoSelect.innerHTML += `<option value="${ins.id}">${ins.nombre} (${actual} ${ins.unidad})</option>`;
         }
       });
     };
@@ -1252,7 +1201,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
       }
 
-      // Cargar preferencias guardadas desde Aiven
       document.getElementById("prefDefaultCategory").value =
         prefsSistema.categoria_inicial || "todos";
       document.getElementById("prefMaxQty").value = Number(prefsSistema.limite_cantidad || 20);
