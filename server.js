@@ -1,353 +1,385 @@
 const express = require("express");
-const cors = require("cors");
-const db = require("./db");
-require("dotenv").config();
+const path = require("path");
+const pool = require("./db");
 
 const app = express();
-app.use(cors());
+const PORT = process.env.PORT || 3000;
+
 app.use(express.json());
-app.use(express.static(__dirname));
+app.use(express.static(path.join(__dirname)));
 
-// Asegurar que la tabla de Preferencias exista en Aiven
-async function asegurarTablaPreferencias() {
-  await db.query(`
-    CREATE TABLE IF NOT EXISTS preferencias (
-      id INT PRIMARY KEY DEFAULT 1,
-      categoria_inicial VARCHAR(30) NOT NULL DEFAULT 'todos',
-      limite_cantidad INT NOT NULL DEFAULT 20,
-      bloquear_sin_stock TINYINT(1) NOT NULL DEFAULT 1,
-      confirmar_venta TINYINT(1) NOT NULL DEFAULT 0,
-      mostrar_disponibles TINYINT(1) NOT NULL DEFAULT 1
-    )
-  `);
-  await db.query(`
-    INSERT IGNORE INTO preferencias (id, categoria_inicial, limite_cantidad, bloquear_sin_stock, confirmar_venta, mostrar_disponibles)
-    VALUES (1, 'todos', 20, 1, 0, 1)
-  `);
-}
-
-// 1. INICIO DE SESIÓN
+// ==========================================
+// 1. AUTENTICACIÓN
+// ==========================================
 app.post("/api/login", async (req, res) => {
   const { usuario, password } = req.body;
   try {
-    const [rows] = await db.query(
-      "SELECT id, nombre, usuario, rol FROM usuarios WHERE usuario = ? AND password = ?",
+    const [rows] = await pool.query(
+      "SELECT id, nombre, usuario, rol FROM usuarios WHERE usuario = ? AND password = ? LIMIT 1",
       [usuario, password]
     );
     if (rows.length === 0) {
       return res.status(401).json({ error: "Usuario o contraseña incorrectos" });
     }
-    res.json({ usuario: rows[0] });
+    res.json({ ok: true, usuario: rows[0] });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Error en /api/login:", err);
+    res.status(500).json({ error: "Error interno del servidor" });
   }
 });
 
-// 2. OBTENER PRODUCTOS DEL MENÚ (disponibilidad calculada con insumos)
+// ==========================================
+// 2. PRODUCTOS
+// ==========================================
 app.get("/api/productos", async (req, res) => {
   try {
-    const [rows] = await db.query(`
-      SELECT 
-        p.id,
-        p.nombre,
-        p.categoria,
-        p.emoji,
-        p.precio,
-        p.stock_minimo,
-        COALESCE(FLOOR(MIN(i.stock_actual / r.cantidad_requerida)), 999) AS stock_actual
-      FROM productos p
-      LEFT JOIN recetas r ON p.id = r.producto_id
-      LEFT JOIN insumos i ON r.insumo_id = i.id
-      GROUP BY p.id, p.nombre, p.categoria, p.emoji, p.precio, p.stock_minimo
-      ORDER BY p.id ASC
-    `);
+    const [rows] = await pool.query("SELECT * FROM productos ORDER BY id ASC");
     res.json(rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Error en GET /api/productos:", err);
+    res.status(500).json({ error: "Error al obtener productos" });
   }
 });
 
-// 3. ACTUALIZAR PRECIO DE UN PRODUCTO (Configuración)
-app.put("/api/productos/:id", async (req, res) => {
-  const { id } = req.params;
-  const { precio, stock_minimo } = req.body;
+app.post("/api/productos", async (req, res) => {
+  const { nombre, categoria, precio, emoji } = req.body;
+  if (!nombre || isNaN(Number(precio))) {
+    return res.status(400).json({ error: "Datos de producto inválidos" });
+  }
   try {
-    await db.query(
-      "UPDATE productos SET precio = ?, stock_minimo = ? WHERE id = ?",
-      [Number(precio), Number(stock_minimo) || 10, id]
+    const [result] = await pool.query(
+      "INSERT INTO productos (nombre, categoria, precio, emoji) VALUES (?, ?, ?, ?)",
+      [nombre, categoria || "Hot Dogs", Number(precio), emoji || "🌭"]
     );
-    res.json({ message: "Producto actualizado correctamente" });
+    res.json({ ok: true, id: result.insertId });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Error en POST /api/productos:", err);
+    res.status(500).json({ error: "Error al crear producto" });
   }
 });
 
-// 4. OBTENER Y CREAR MATERIAS PRIMAS (INSUMOS)
+app.put("/api/productos/:id", async (req, res) => {
+  const { nombre, categoria, precio, emoji } = req.body;
+  try {
+    await pool.query(
+      "UPDATE productos SET nombre = ?, categoria = ?, precio = ?, emoji = ? WHERE id = ?",
+      [nombre, categoria, Number(precio), emoji || "🌭", req.params.id]
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("Error en PUT /api/productos:", err);
+    res.status(500).json({ error: "Error al actualizar producto" });
+  }
+});
+
+app.delete("/api/productos/:id", async (req, res) => {
+  try {
+    await pool.query("DELETE FROM productos WHERE id = ?", [req.params.id]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("Error en DELETE /api/productos:", err);
+    res.status(500).json({ error: "Error al eliminar producto" });
+  }
+});
+
+// ==========================================
+// 3. INVENTARIO (Solo entradas + límite máximo)
+// ==========================================
 app.get("/api/insumos", async (req, res) => {
   try {
-    const [rows] = await db.query("SELECT * FROM insumos ORDER BY id ASC");
+    const [rows] = await pool.query("SELECT * FROM insumos ORDER BY id ASC");
     res.json(rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.post("/api/insumos", async (req, res) => {
-  const { nombre, categoria, emoji, unidad, stock_actual, stock_minimo } = req.body;
-  const stockInicial = Number(stock_actual) || 0;
-  const conn = await db.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [result] = await conn.query(
-      "INSERT INTO insumos (nombre, categoria, emoji, unidad, stock_actual, stock_minimo) VALUES (?, ?, ?, ?, ?, ?)",
-      [
-        nombre,
-        categoria || "General",
-        emoji || "📦",
-        unidad || "pzas",
-        stockInicial,
-        Number(stock_minimo) || 10
-      ]
-    );
-    if (stockInicial > 0) {
-      await conn.query(
-        "INSERT INTO movimientos_inventario (insumo_id, tipo, cantidad, motivo) VALUES (?, 'Entrada', ?, 'Alta de materia prima')",
-        [result.insertId, stockInicial]
-      );
-    }
-    await conn.commit();
-    res.json({ message: "Materia prima guardada", id: result.insertId });
-  } catch (err) {
-    await conn.rollback();
-    res.status(500).json({ error: err.message });
-  } finally {
-    conn.release();
-  }
-});
-
-// 5. REGISTRAR VENTA Y DESCONTAR MATERIAS PRIMAS SEGÚN RECETA
-app.post("/api/ventas", async (req, res) => {
-  const { usuario_id, items } = req.body;
-  if (!items || items.length === 0) {
-    return res.status(400).json({ error: "El carrito está vacío" });
-  }
-
-  const conn = await db.getConnection();
-  try {
-    await conn.beginTransaction();
-
-    const total = items.reduce((acc, item) => acc + Number(item.precio) * Number(item.qty), 0);
-    const [ventaRes] = await conn.query(
-      "INSERT INTO ventas (usuario_id, total) VALUES (?, ?)",
-      [usuario_id || 1, total]
-    );
-    const ventaId = ventaRes.insertId;
-
-    for (const item of items) {
-      const subtotal = Number(item.precio) * Number(item.qty);
-
-      await conn.query(
-        "INSERT INTO detalle_ventas (venta_id, producto_id, cantidad, precio_unitario, subtotal) VALUES (?, ?, ?, ?, ?)",
-        [ventaId, item.id, item.qty, item.precio, subtotal]
-      );
-
-      const [ingredientes] = await conn.query(
-        "SELECT insumo_id, cantidad_requerida FROM recetas WHERE producto_id = ?",
-        [item.id]
-      );
-
-      for (const ing of ingredientes) {
-        const consumoTotal = Number(ing.cantidad_requerida) * Number(item.qty);
-
-        await conn.query(
-          "UPDATE insumos SET stock_actual = GREATEST(0, stock_actual - ?) WHERE id = ?",
-          [consumoTotal, ing.insumo_id]
-        );
-
-        await conn.query(
-          "INSERT INTO movimientos_inventario (insumo_id, tipo, cantidad, motivo) VALUES (?, 'Salida', ?, ?)",
-          [ing.insumo_id, consumoTotal, `Venta #${ventaId} (${item.qty}x ${item.nombre})`]
-        );
-      }
-    }
-
-    await conn.commit();
-    res.json({ message: "Venta registrada e insumos descontados", ventaId, total });
-  } catch (err) {
-    await conn.rollback();
-    res.status(500).json({ error: err.message });
-  } finally {
-    conn.release();
-  }
-});
-
-// 6. MOVIMIENTOS DE MATERIAS PRIMAS (ENTRADAS / SALIDAS)
-app.get("/api/inventario/movimientos", async (req, res) => {
-  try {
-    const [rows] = await db.query(`
-      SELECT m.id, i.nombre AS insumo, i.unidad, m.tipo, m.cantidad, m.motivo, m.fecha
-      FROM movimientos_inventario m
-      INNER JOIN insumos i ON m.insumo_id = i.id
-      ORDER BY m.fecha DESC
-      LIMIT 25
-    `);
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Error en GET /api/insumos:", err);
+    res.status(500).json({ error: "Error al obtener insumos" });
   }
 });
 
 app.post("/api/inventario/movimiento", async (req, res) => {
   const { insumo_id, tipo, cantidad, motivo } = req.body;
-  const conn = await db.getConnection();
+  const cantNum = Number(cantidad);
+
+  if (tipo && tipo !== "Entrada") {
+    return res.status(400).json({
+      error: "Las salidas manuales están deshabilitadas; el inventario solo disminuye mediante ventas."
+    });
+  }
+
+  if (!insumo_id || isNaN(cantNum) || cantNum <= 0) {
+    return res.status(400).json({ error: "Ingresa una cantidad válida mayor a 0." });
+  }
+
+  try {
+    const [rows] = await pool.query("SELECT * FROM insumos WHERE id = ?", [insumo_id]);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Insumo no encontrado." });
+    }
+
+    const insumo = rows[0];
+    const actual = Number(insumo.stock_actual);
+    const maximo = Number(insumo.stock_maximo || 30);
+    const disponible = Math.max(0, Number((maximo - actual).toFixed(2)));
+
+    if (actual >= maximo) {
+      return res.status(400).json({
+        error: `Límite alcanzado: ${insumo.nombre} ya tiene el máximo de ${maximo} ${insumo.unidad}.`
+      });
+    }
+
+    if (Number((actual + cantNum).toFixed(2)) > maximo) {
+      return res.status(400).json({
+        error: `Límite de ${maximo} ${insumo.unidad} excedido para ${insumo.nombre}. Solo puedes agregar hasta ${disponible} ${insumo.unidad}.`
+      });
+    }
+
+    await pool.query(
+      "UPDATE insumos SET stock_actual = ROUND(stock_actual + ?, 2) WHERE id = ?",
+      [cantNum, insumo_id]
+    );
+
+    await pool.query(
+      "INSERT INTO movimientos_inventario (insumo_id, tipo, cantidad, motivo) VALUES (?, 'Entrada', ?, ?)",
+      [insumo_id, cantNum, motivo || "Compra a proveedor"]
+    );
+
+    res.json({ ok: true, mensaje: "Entrada registrada correctamente." });
+  } catch (err) {
+    console.error("Error en POST /api/inventario/movimiento:", err);
+    res.status(500).json({ error: "Error al actualizar el inventario." });
+  }
+});
+
+// ==========================================
+// 4. PUNTO DE VENTA (Descuento automático por receta)
+// ==========================================
+app.get("/api/recetas", async (req, res) => {
+  try {
+    const [rows] = await pool.query("SELECT * FROM producto_insumos");
+    res.json(rows);
+  } catch (err) {
+    res.json([]);
+  }
+});
+
+app.post("/api/ventas", async (req, res) => {
+  const { items, usuario_id } = req.body;
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: "El carrito está vacío." });
+  }
+
+  const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
 
-    await conn.query(
-      "INSERT INTO movimientos_inventario (insumo_id, tipo, cantidad, motivo) VALUES (?, ?, ?, ?)",
-      [insumo_id, tipo, Number(cantidad), motivo]
-    );
+    // Verificar preferencias del sistema
+    const [prefRows] = await conn.query("SELECT * FROM preferencias LIMIT 1");
+    const bloquearSinStock = prefRows.length ? Number(prefRows[0].bloquear_sin_stock) === 1 : true;
 
-    const operador = tipo === "Entrada" ? "+" : "-";
-    await conn.query(
-      `UPDATE insumos SET stock_actual = GREATEST(0, stock_actual ${operador} ?) WHERE id = ?`,
-      [Number(cantidad), insumo_id]
+    // Calcular requerimientos totales de materia prima según receta
+    const consumoPorInsumo = new Map();
+    let totalVenta = 0;
+
+    for (const item of items) {
+      const qty = Number(item.qty || item.cantidad || 1);
+      const precio = Number(item.precio);
+      totalVenta += precio * qty;
+
+      const [recetaRows] = await conn.query(
+        "SELECT insumo_id, cantidad_requerida FROM producto_insumos WHERE producto_id = ?",
+        [item.id]
+      );
+
+      for (const r of recetaRows) {
+        const reqTotal = Number(r.cantidad_requerida) * qty;
+        const prev = consumoPorInsumo.get(r.insumo_id) || 0;
+        consumoPorInsumo.set(r.insumo_id, Number((prev + reqTotal).toFixed(2)));
+      }
+    }
+
+    // Validar disponibilidad de insumos antes de descontar
+    if (bloquearSinStock) {
+      for (const [insumoId, requerido] of consumoPorInsumo.entries()) {
+        const [insRows] = await conn.query(
+          "SELECT nombre, stock_actual, unidad FROM insumos WHERE id = ? FOR UPDATE",
+          [insumoId]
+        );
+        if (insRows.length > 0) {
+          const ins = insRows[0];
+          if (Number(ins.stock_actual) < requerido) {
+            await conn.rollback();
+            return res.status(400).json({
+              error: `Materia prima insuficiente: ${ins.nombre} (disponible: ${ins.stock_actual} ${ins.unidad}, requerido: ${requerido} ${ins.unidad}).`
+            });
+          }
+        }
+      }
+    }
+
+    // Registrar encabezado de venta
+    const [ventaResult] = await conn.query(
+      "INSERT INTO ventas (total, usuario_id) VALUES (?, ?)",
+      [Number(totalVenta.toFixed(2)), usuario_id || 1]
     );
+    const ventaId = ventaResult.insertId;
+
+    // Registrar detalle de venta
+    for (const item of items) {
+      const qty = Number(item.qty || item.cantidad || 1);
+      const precio = Number(item.precio);
+      await conn.query(
+        "INSERT INTO detalle_ventas (venta_id, producto_id, cantidad, precio_unitario, subtotal) VALUES (?, ?, ?, ?, ?)",
+        [ventaId, item.id, qty, precio, Number((precio * qty).toFixed(2))]
+      );
+    }
+
+    // Descontar insumos del inventario (incluyendo gramos de aderezos)
+    for (const [insumoId, requerido] of consumoPorInsumo.entries()) {
+      await conn.query(
+        "UPDATE insumos SET stock_actual = ROUND(GREATEST(0, stock_actual - ?), 2) WHERE id = ?",
+        [requerido, insumoId]
+      );
+    }
 
     await conn.commit();
-    res.json({ message: "Materia prima actualizada" });
+    res.json({
+      ok: true,
+      venta_id: ventaId,
+      total: Number(totalVenta.toFixed(2)),
+      fecha: new Date().toISOString()
+    });
   } catch (err) {
     await conn.rollback();
-    res.status(500).json({ error: err.message });
+    console.error("Error en POST /api/ventas:", err);
+    res.status(500).json({ error: "Error al registrar la venta." });
   } finally {
     conn.release();
   }
 });
 
-// 7. REPORTES Y ESTADÍSTICAS (Hora México UTC-6)
+// ==========================================
+// 5. REPORTES DE VENTAS
+// ==========================================
 app.get("/api/reportes", async (req, res) => {
-  const { periodo } = req.query;
-  const fechaLocalSQL = "DATE(CONVERT_TZ(v.fecha, '+00:00', '-06:00'))";
-  const hoyLocalSQL = "DATE(CONVERT_TZ(NOW(), '+00:00', '-06:00'))";
-
-  let filtroFecha = `${fechaLocalSQL} >= DATE_SUB(${hoyLocalSQL}, INTERVAL 6 DAY)`;
-  if (periodo === "hoy") filtroFecha = `${fechaLocalSQL} = ${hoyLocalSQL}`;
-  if (periodo === "mes") filtroFecha = `${fechaLocalSQL} >= DATE_SUB(${hoyLocalSQL}, INTERVAL 29 DAY)`;
+  const periodo = req.query.periodo || "hoy";
+  let filtroFecha = "DATE(fecha) = CURDATE()";
+  if (periodo === "semana") {
+    filtroFecha = "YEARWEEK(fecha, 1) = YEARWEEK(CURDATE(), 1)";
+  } else if (periodo === "mes") {
+    filtroFecha = "YEAR(fecha) = YEAR(CURDATE()) AND MONTH(fecha) = MONTH(CURDATE())";
+  }
 
   try {
-    const [resumenRows] = await db.query(
-      `SELECT 
-         COALESCE(SUM(v.total), 0) AS total_ventas,
-         COALESCE(AVG(v.total), 0) AS venta_promedio
-       FROM ventas v
-       WHERE ${filtroFecha}`
+    const [resumenRows] = await pool.query(
+      `SELECT COUNT(*) AS num_ventas, COALESCE(SUM(total), 0) AS total_ventas
+       FROM ventas WHERE ${filtroFecha}`
     );
 
-    const [prodRows] = await db.query(
+    const [prodRows] = await pool.query(
       `SELECT COALESCE(SUM(dv.cantidad), 0) AS productos_vendidos
        FROM detalle_ventas dv
-       INNER JOIN ventas v ON dv.venta_id = v.id
-       WHERE ${filtroFecha}`
+       JOIN ventas v ON v.id = dv.venta_id
+       WHERE ${filtroFecha.replace(/fecha/g, "v.fecha")}`
     );
 
-    const [graficaRows] = await db.query(
-      `SELECT ${fechaLocalSQL} AS dia, SUM(v.total) AS monto
-       FROM ventas v
+    const [graficaRows] = await pool.query(
+      `SELECT DATE_FORMAT(fecha, '%Y-%m-%d') AS dia, COALESCE(SUM(total), 0) AS monto
+       FROM ventas
        WHERE ${filtroFecha}
-       GROUP BY ${fechaLocalSQL}
+       GROUP BY DATE_FORMAT(fecha, '%Y-%m-%d')
        ORDER BY dia ASC`
     );
 
+    const numVentas = Number(resumenRows[0].num_ventas || 0);
+    const totalVentas = Number(resumenRows[0].total_ventas || 0);
+    const productosVendidos = Number(prodRows[0].productos_vendidos || 0);
+    const ventaPromedio = numVentas > 0 ? Number((totalVentas / numVentas).toFixed(2)) : 0;
+
     res.json({
-      total_ventas: Number(resumenRows[0].total_ventas),
-      venta_promedio: Number(resumenRows[0].venta_promedio),
-      productos_vendidos: Number(prodRows[0].productos_vendidos),
+      total_ventas: totalVentas,
+      productos_vendidos: productosVendidos,
+      venta_promedio: ventaPromedio,
       grafica: graficaRows
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error("Error en GET /api/reportes:", err);
+    res.status(500).json({ error: "Error al generar reportes" });
   }
 });
 
-// 8. USUARIOS
+// ==========================================
+// 6. USUARIOS Y PREFERENCIAS
+// ==========================================
 app.get("/api/usuarios", async (req, res) => {
   try {
-    const [rows] = await db.query("SELECT id, nombre, usuario, rol FROM usuarios ORDER BY id ASC");
+    const [rows] = await pool.query("SELECT id, nombre, usuario, rol FROM usuarios ORDER BY id ASC");
     res.json(rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "Error al obtener usuarios" });
   }
 });
 
 app.post("/api/usuarios", async (req, res) => {
   const { nombre, usuario, password, rol } = req.body;
+  if (!nombre || !usuario || !password) {
+    return res.status(400).json({ error: "Todos los campos son obligatorios" });
+  }
   try {
-    await db.query(
+    const [result] = await pool.query(
       "INSERT INTO usuarios (nombre, usuario, password, rol) VALUES (?, ?, ?, ?)",
       [nombre, usuario, password, rol || "Cajero"]
     );
-    res.json({ message: "Usuario creado" });
+    res.json({ ok: true, id: result.insertId });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "Error al crear usuario" });
   }
 });
 
 app.delete("/api/usuarios/:id", async (req, res) => {
-  const { id } = req.params;
   try {
-    await db.query("DELETE FROM usuarios WHERE id = ? AND usuario <> 'admin'", [id]);
-    res.json({ message: "Usuario eliminado" });
+    await pool.query("DELETE FROM usuarios WHERE id = ?", [req.params.id]);
+    res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "Error al eliminar usuario" });
   }
 });
 
-// 9. PREFERENCIAS DEL PUNTO DE VENTA
 app.get("/api/preferencias", async (req, res) => {
   try {
-    await asegurarTablaPreferencias();
-    const [rows] = await db.query("SELECT * FROM preferencias WHERE id = 1");
-    res.json(rows[0]);
+    const [rows] = await pool.query("SELECT * FROM preferencias LIMIT 1");
+    res.json(
+      rows[0] || {
+        categoria_inicial: "Todos",
+        limite_cantidad: 20,
+        bloquear_sin_stock: 1,
+        pedir_confirmacion: 1
+      }
+    );
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "Error al cargar preferencias" });
   }
 });
 
 app.put("/api/preferencias", async (req, res) => {
-  const {
-    categoria_inicial,
-    limite_cantidad,
-    bloquear_sin_stock,
-    confirmar_venta,
-    mostrar_disponibles
-  } = req.body;
-
+  const { categoria_inicial, limite_cantidad, bloquear_sin_stock, pedir_confirmacion } = req.body;
   try {
-    await asegurarTablaPreferencias();
-    await db.query(
-      `INSERT INTO preferencias (id, categoria_inicial, limite_cantidad, bloquear_sin_stock, confirmar_venta, mostrar_disponibles)
-       VALUES (1, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE
-         categoria_inicial = VALUES(categoria_inicial),
-         limite_cantidad = VALUES(limite_cantidad),
-         bloquear_sin_stock = VALUES(bloquear_sin_stock),
-         confirmar_venta = VALUES(confirmar_venta),
-         mostrar_disponibles = VALUES(mostrar_disponibles)`,
-      [
-        categoria_inicial || "todos",
-        Math.max(1, Number(limite_cantidad) || 20),
-        bloquear_sin_stock ? 1 : 0,
-        confirmar_venta ? 1 : 0,
-        mostrar_disponibles ? 1 : 0
-      ]
-    );
-    res.json({ message: "Preferencias guardadas correctamente" });
+    const [rows] = await pool.query("SELECT id FROM preferencias LIMIT 1");
+    if (rows.length === 0) {
+      await pool.query(
+        "INSERT INTO preferencias (categoria_inicial, limite_cantidad, bloquear_sin_stock, pedir_confirmacion) VALUES (?, ?, ?, ?)",
+        [categoria_inicial, Number(limite_cantidad || 20), bloquear_sin_stock ? 1 : 0, pedir_confirmacion ? 1 : 0]
+      );
+    } else {
+      await pool.query(
+        "UPDATE preferencias SET categoria_inicial = ?, limite_cantidad = ?, bloquear_sin_stock = ?, pedir_confirmacion = ? WHERE id = ?",
+        [categoria_inicial, Number(limite_cantidad || 20), bloquear_sin_stock ? 1 : 0, pedir_confirmacion ? 1 : 0, rows[0].id]
+      );
+    }
+    res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "Error al guardar preferencias" });
   }
 });
 
-const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`Servidor CaféControl corriendo en http://localhost:${PORT}`);
 });
