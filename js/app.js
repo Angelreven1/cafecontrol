@@ -14,12 +14,20 @@
   if (rawUser) {
     try {
       const user = JSON.parse(rawUser);
-      const esAdmin = user.rol === "Administrador";
+      const rolNorm = String(user.rol || "").trim().toLowerCase();
+      const userNorm = String(user.usuario || "").trim().toLowerCase();
+      const esAdmin =
+        rolNorm === "admin" ||
+        rolNorm === "administrador" ||
+        userNorm === "admin";
+
       if (!esAdmin) {
         document.documentElement.classList.add("rol-cajero");
         if (ruta.includes("inventario.html") || ruta.includes("configuracion.html")) {
           window.location.href = "dashboard.html";
         }
+      } else {
+        document.documentElement.classList.remove("rol-cajero");
       }
     } catch (e) {
       localStorage.removeItem("usuarioActivo");
@@ -250,7 +258,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const qtyValueEl = document.getElementById("qtyValue");
     const confirmSaleBtn = document.getElementById("confirmSaleBtn");
 
-    // Botón de reimpresión debajo de Confirmar Venta
     if (confirmSaleBtn && !document.getElementById("reprintTicketBtn")) {
       const reprintBtn = document.createElement("button");
       reprintBtn.id = "reprintTicketBtn";
@@ -368,7 +375,6 @@ document.addEventListener("DOMContentLoaded", () => {
       recetasDB = await recRes.json();
       prefsSistema = await prefRes.json();
 
-      // Ordenar por longitud descendente para evitar colisión entre "Hot Dog" y "Hot Dog Especial"
       const ordenados = [...productosDB].sort((a, b) => b.nombre.length - a.nombre.length);
       document.querySelectorAll(".product-card").forEach((card) => {
         const textoCard = card.textContent.toLowerCase();
@@ -421,7 +427,6 @@ document.addEventListener("DOMContentLoaded", () => {
       mostrarToast(`Venta #${data.venta_id} registrada correctamente.`, "success");
       mostrarTicketVenta(ticketGenerado);
 
-      // Refrescar existencias tras el descuento por receta
       const insRes = await fetch("/api/insumos");
       insumosDB = await insRes.json();
     });
@@ -447,7 +452,6 @@ document.addEventListener("DOMContentLoaded", () => {
         f.textContent.includes("Registrar")
       );
 
-    // Ocultar selector de tipo de movimiento si existiera en versiones anteriores
     const tipoSelectLegacy = document.getElementById("movementType");
     if (tipoSelectLegacy) {
       const grupo = tipoSelectLegacy.closest(".form-group") || tipoSelectLegacy.parentElement;
@@ -583,11 +587,10 @@ document.addEventListener("DOMContentLoaded", () => {
       if (countEl) countEl.textContent = data.productos_vendidos || 0;
       if (avgEl) avgEl.textContent = `$${Number(data.venta_promedio || 0).toFixed(2)}`;
 
-      // Acumular montos de Lunes (0) a Domingo (6)
       const montosPorDia = [0, 0, 0, 0, 0, 0, 0];
       (data.grafica || []).forEach((row) => {
         const fechaLocal = new Date(`${row.dia}T12:00:00`);
-        const jsDay = fechaLocal.getDay(); // 0 = Dom, 1 = Lun ... 6 = Sáb
+        const jsDay = fechaLocal.getDay();
         const idx = jsDay === 0 ? 6 : jsDay - 1;
         montosPorDia[idx] += Number(row.monto || 0);
       });
