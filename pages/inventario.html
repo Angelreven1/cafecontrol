@@ -5,6 +5,146 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Inventario - CaféControl</title>
   <link rel="stylesheet" href="../css/styles.css" />
+  <style>
+    /* Estilos garantizados para el diseño oscuro de Inventario y navegación */
+    .nav-menu {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 18px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 16px;
+      border-radius: 8px;
+      color: #9ca3af;
+      text-decoration: none;
+      font-size: 0.95rem;
+      font-weight: 500;
+      transition: background 0.2s, color 0.2s;
+    }
+    .nav-item:hover:not(.active) {
+      background: #232631;
+      color: #f3f4f6;
+    }
+    .nav-item.active {
+      background: #d32f2f;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .sidebar-footer {
+      margin-top: auto;
+      padding-top: 16px;
+      border-top: 1px solid #252834;
+    }
+    .btn-logout {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: #9ca3af;
+      padding: 10px 14px;
+      border-radius: 8px;
+      text-align: left;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .btn-logout:hover {
+      background: #232631;
+      color: #ef4444;
+    }
+    .inventory-grid {
+      display: grid;
+      grid-template-columns: 1.75fr 1fr;
+      gap: 24px;
+      align-items: start;
+      margin-top: 20px;
+    }
+    @media (max-width: 960px) {
+      .inventory-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .card {
+      background: #161821;
+      border: 1px solid #262936;
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+    .table-card table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .table-card th {
+      text-align: left;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #9ca3af;
+      padding: 12px 10px;
+      border-bottom: 1px solid #262936;
+    }
+    .table-card td {
+      padding: 13px 10px;
+      border-bottom: 1px solid #20232e;
+      font-size: 0.93rem;
+      color: #e5e7eb;
+    }
+    .table-card tr:last-child td {
+      border-bottom: none;
+    }
+    .form-card h3 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin: 0 0 8px 0;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 15px;
+    }
+    .form-group label {
+      font-size: 0.88rem;
+      color: #9ca3af;
+    }
+    .form-group select,
+    .form-group input {
+      background: #252836;
+      border: 1px solid #323646;
+      border-radius: 8px;
+      padding: 11px 13px;
+      color: #f3f4f6;
+      font-size: 0.93rem;
+      outline: none;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .form-group select:focus,
+    .form-group input:focus {
+      border-color: #d32f2f;
+    }
+    .btn-primary {
+      width: 100%;
+      background: #d32f2f;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 6px;
+      transition: background 0.2s;
+    }
+    .btn-primary:hover {
+      background: #b91c1c;
+    }
+  </style>
 </head>
 <body>
   <div class="app-layout">
@@ -20,7 +160,7 @@
         <a href="ventas.html" class="nav-item">🛒 Ventas</a>
         <a href="inventario.html" class="nav-item active admin-only">📦 Inventario</a>
         <a href="reportes.html" class="nav-item">📊 Reportes</a>
-        <a href="configuracion.html" class="nav-item admin-only">⚙️ Configuración</a>
+        <a href="configuration.html" class="nav-item admin-only">⚙️ Configuración</a>
       </nav>
 
       <div class="sidebar-footer">
@@ -56,7 +196,7 @@
         <!-- Formulario exclusivo para entradas (reposición) -->
         <section class="card form-card">
           <h3>Registrar Entrada de Mercancía</h3>
-          <p style="font-size: 0.85rem; color: #9ca3af; margin-bottom: 14px;">
+          <p style="font-size: 0.84rem; color: #9ca3af; margin: 0 0 16px 0; line-height: 1.4;">
             Las salidas de materia prima se descuentan automáticamente al registrar ventas en caja.
           </p>
 
@@ -94,6 +234,6 @@
     </main>
   </div>
 
-  <script src="../js/app.js?v=5"></script>
+  <script src="../js/app.js?v=6"></script>
 </body>
 </html>

@@ -23,7 +23,7 @@
 
       if (!esAdmin) {
         document.documentElement.classList.add("rol-cajero");
-        if (ruta.includes("inventario.html") || ruta.includes("configuracion.html")) {
+        if (ruta.includes("inventario.html") || ruta.includes("configuration.html")) {
           window.location.href = "dashboard.html";
         }
       } else {
@@ -47,7 +47,7 @@ document.addEventListener("DOMContentLoaded", () => {
         display: flex; flex-direction: column; gap: 10px;
       }
       .cc-toast {
-        min-width: 280px; max-width: 380px; padding: 14px 16px;
+        min-width: 280px; max-width: 390px; padding: 14px 16px;
         border-radius: 10px; background: #1e222d; color: #f3f4f6;
         border-left: 5px solid #3b82f6; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
         display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -614,7 +614,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ==========================================
-  // 6. CONFIGURACIÓN Y PREFERENCIAS (pages/configuracion.html)
+  // 6. CONFIGURACIÓN Y PREFERENCIAS (pages/configuration.html)
   // ==========================================
   const savePrefsBtn = document.getElementById("savePrefsBtn");
   if (savePrefsBtn) {
