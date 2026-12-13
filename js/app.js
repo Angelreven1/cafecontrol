@@ -1068,15 +1068,51 @@ document.addEventListener("DOMContentLoaded", async () => {
   // ==========================================
   const salesChart = document.getElementById("salesChart");
   if (salesChart) {
-    const periodSelect = document.getElementById("reportPeriod");
-    const btnGenerar = document.getElementById("btnGenerarReporte");
-    const btnExportar = document.getElementById("btnExportarPDF");
+    const periodSelect =
+      document.getElementById("reportPeriod") || document.querySelector("select");
+    const btnGenerar =
+      document.getElementById("btnGenerarReporte") ||
+      Array.from(document.querySelectorAll("button")).find((b) =>
+        b.textContent.trim().toLowerCase().includes("generar reporte")
+      );
+    const btnExportar =
+      document.getElementById("btnExportarPDF") ||
+      Array.from(document.querySelectorAll("button")).find((b) =>
+        b.textContent.trim().toLowerCase().includes("exportar")
+      );
 
-    const cargarReportes = async () => {
+    const obtenerPeriodoNormalizado = () => {
+      if (!periodSelect) return { clave: "semana", etiqueta: "Última semana" };
+      const val = (periodSelect.value || "").toLowerCase();
+      const texto = (
+        periodSelect.options[periodSelect.selectedIndex]?.text || ""
+      ).trim();
+      const combinado = `${val} ${texto.toLowerCase()}`;
+
+      if (
+        combinado.includes("hoy") ||
+        combinado.includes("today") ||
+        combinado.includes("día") ||
+        combinado.includes("dia")
+      ) {
+        return { clave: "hoy", etiqueta: texto || "Hoy" };
+      }
+      if (combinado.includes("mes") || combinado.includes("month")) {
+        return { clave: "mes", etiqueta: texto || "Último mes" };
+      }
+      return { clave: "semana", etiqueta: texto || "Última semana" };
+    };
+
+    const cargarReportes = async (notificar = false) => {
       try {
-        const periodo = periodSelect?.value || "semana";
-        const res = await fetch(`/api/reportes?periodo=${periodo}`);
+        const { clave, etiqueta } = obtenerPeriodoNormalizado();
+        const res = await fetch(`/api/reportes?periodo=${clave}`);
         const data = await res.json();
+
+        if (!res.ok) {
+          mostrarToast(data.error || "No se pudo generar el reporte.", "error");
+          return;
+        }
 
         document.getElementById("statTotalVentas").textContent = `$${Number(
           data.total_ventas || 0
@@ -1124,18 +1160,25 @@ document.addEventListener("DOMContentLoaded", async () => {
             etiquetaMonto.textContent = `$${monto.toFixed(0)}`;
           }
         }
+
+        if (notificar) {
+          mostrarToast(`Reporte generado: ${etiqueta}.`, "success");
+        }
       } catch (err) {
         console.error("Error al cargar reportes:", err);
+        mostrarToast("Error de conexión al generar el reporte.", "error");
       }
     };
 
-    periodSelect?.addEventListener("change", cargarReportes);
-    btnGenerar?.addEventListener("click", cargarReportes);
+    periodSelect?.addEventListener("change", () => cargarReportes(false));
+    btnGenerar?.addEventListener("click", (e) => {
+      e.preventDefault();
+      cargarReportes(true);
+    });
     btnExportar?.addEventListener("click", () => window.print());
 
-    cargarReportes();
+    cargarReportes(false);
   }
-
   // ==========================================
   // 6. CONFIGURACIÓN (pages/configuration.html)
   // ==========================================
