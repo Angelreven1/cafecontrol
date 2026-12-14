@@ -240,14 +240,15 @@
     }
 
     @media print {
-      body * {
+      /* 1. Impresión exclusiva para Ticket de Venta */
+      body.printing-ticket * {
         visibility: hidden !important;
       }
-      #cc-ticket-printable,
-      #cc-ticket-printable * {
+      body.printing-ticket #cc-ticket-printable,
+      body.printing-ticket #cc-ticket-printable * {
         visibility: visible !important;
       }
-      #cc-ticket-printable {
+      body.printing-ticket #cc-ticket-printable {
         position: fixed;
         left: 0;
         top: 0;
@@ -256,6 +257,52 @@
         border-radius: 0 !important;
         padding: 4mm;
         margin: 0;
+      }
+
+      /* 2. Exportación a PDF en Reportes de Ventas */
+      body:not(.printing-ticket) {
+        background: #ffffff !important;
+        color: #111827 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body:not(.printing-ticket) .sidebar,
+      body:not(.printing-ticket) #btnExportarPDF,
+      body:not(.printing-ticket) #btnGenerarReporte,
+      body:not(.printing-ticket) #cc-toast-container {
+        display: none !important;
+      }
+      body:not(.printing-ticket) .app-layout,
+      body:not(.printing-ticket) .main-content {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 12px !important;
+        background: #ffffff !important;
+      }
+      body:not(.printing-ticket) .card,
+      body:not(.printing-ticket) section {
+        background: #ffffff !important;
+        color: #111827 !important;
+        border: 1px solid #d1d5db !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+        margin-bottom: 16px !important;
+      }
+      body:not(.printing-ticket) h1,
+      body:not(.printing-ticket) h2,
+      body:not(.printing-ticket) h3,
+      body:not(.printing-ticket) p,
+      body:not(.printing-ticket) span,
+      body:not(.printing-ticket) div,
+      body:not(.printing-ticket) strong {
+        color: #111827 !important;
+      }
+      body:not(.printing-ticket) select {
+        background: #f3f4f6 !important;
+        color: #111827 !important;
+        border: 1px solid #9ca3af !important;
       }
     }
   `;
@@ -375,6 +422,8 @@ function mostrarTicketVenta({ folio, total, items, cajero, fecha }) {
 
   const backdrop = document.createElement("div");
   backdrop.className = "cc-ticket-backdrop";
+  document.body.classList.add("printing-ticket");
+
   backdrop.innerHTML = `
     <div class="cc-ticket-wrapper">
       <div class="cc-ticket-paper" id="cc-ticket-printable">
@@ -417,6 +466,7 @@ function mostrarTicketVenta({ folio, total, items, cajero, fecha }) {
   `;
 
   const cerrarTicket = () => {
+    document.body.classList.remove("printing-ticket");
     document.removeEventListener("keydown", onKeyDown);
     backdrop.remove();
   };
@@ -1179,6 +1229,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     cargarReportes(false);
   }
+
   // ==========================================
   // 6. CONFIGURACIÓN (pages/configuration.html)
   // ==========================================
